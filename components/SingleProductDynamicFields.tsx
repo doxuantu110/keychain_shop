@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useProductStore } from "@/app/_zustand/store";
@@ -37,6 +37,26 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
   }, [activeVariants]);
 
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(initialVariant);
+
+  // Đồng bộ khi người dùng bấm "Chọn kích thước 6cm / 8cm / 10cm" từ cửa sổ Mô phỏng kích thước
+  useEffect(() => {
+    const handleSizeSelect = (e: Event) => {
+      const sizeId = (e as CustomEvent<{ sizeId: string }>).detail?.sizeId?.toLowerCase();
+      if (!sizeId) return;
+      const matched = activeVariants.find(
+        (v) =>
+          v.sizeLabel.toLowerCase().includes(sizeId) ||
+          v.variantKey.toLowerCase().includes(sizeId)
+      );
+      if (matched) {
+        setSelectedVariant(matched);
+        setQuantityCount(1);
+        toast.success(`Đã chọn kích thước ${matched.sizeLabel}`);
+      }
+    };
+    window.addEventListener("craft3d:select-size", handleSizeSelect);
+    return () => window.removeEventListener("craft3d:select-size", handleSizeSelect);
+  }, [activeVariants]);
   const [quantityCount, setQuantityCount] = useState<number>(1);
   const [customText, setCustomText] = useState<string>("");
   const [customFont, setCustomFont] = useState<string>("Playfair Display");

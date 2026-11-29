@@ -2,7 +2,8 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
-import { FaCube, FaMagnifyingGlassPlus, FaXmark, FaRotate, FaShieldHalved } from "react-icons/fa6";
+import { FaMagnifyingGlassPlus, FaXmark, FaRulerCombined } from "react-icons/fa6";
+import VirtualTryOnModal from "./VirtualTryOnModal";
 
 interface ProductGalleryProps {
   mainImage: string;
@@ -75,15 +76,15 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
           <FaMagnifyingGlassPlus />
         </button>
 
-        {/* Nút Trải nghiệm AR 3D */}
+        {/* Nút So sánh kích thước trên tay */}
         {arEnabled && (
           <button
             type="button"
             onClick={() => setIsArModalOpen(true)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E2229]/90 backdrop-blur-sm text-white text-xs font-semibold hover:bg-[#E06D53] shadow-md transition-all cursor-pointer"
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E2229]/95 backdrop-blur-sm text-white text-xs font-bold hover:bg-[#E06D53] shadow-lg transition-all cursor-pointer"
           >
-            <FaCube className="text-[#E06D53] text-[11px]" />
-            <span>Trải nghiệm 3D / AR</span>
+            <FaRulerCombined className="text-[#E06D53] text-xs" />
+            <span>So sánh kích thước</span>
           </button>
         )}
 
@@ -164,55 +165,27 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
         </div>
       )}
 
-      {/* AR / 3D PREVIEW MODAL (Văn minh, trung thực theo Spec) */}
-      {isArModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative border border-gray-100">
-            <button
-              type="button"
-              onClick={() => setIsArModalOpen(false)}
-              className="absolute top-5 right-5 text-gray-400 hover:text-black text-xl transition-colors"
-              aria-label="Đóng"
-            >
-              <FaXmark />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <span className="w-12 h-12 rounded-2xl bg-[#FDF2EE] text-[#E06D53] flex items-center justify-center text-xl shadow-xs">
-                <FaCube />
-              </span>
-              <div>
-                <h3 className="font-extrabold text-lg text-[#1E2229]">
-                  Trải Nghiệm 3D / AR Thực Tế
-                </h3>
-                <span className="text-xs text-gray-500">Móc khóa 3D thẻ bài</span>
-              </div>
-            </div>
-
-            <div className="space-y-3 text-xs text-gray-600 leading-relaxed bg-[#FAF9F6] p-4 rounded-2xl border border-gray-200">
-              <p>
-                <strong className="text-[#1E2229]">Bản vẽ CAD 3D:</strong> Bạn có thể kiểm tra trực tiếp ba góc độ (mặt trước, mặt sau và mặt bên) của móc khóa thẻ bài tại thẻ ảnh số 3 trong bộ sưu tập.
-              </p>
-              <p>
-                <strong className="text-[#1E2229]">Hỗ trợ WebXR & Quick Look:</strong> Hệ thống đã sẵn sàng cổng tích hợp asset 3D định dạng <code>.glb</code> (cho Android Scene Viewer) và <code>.usdz</code> (cho iOS AR Quick Look).
-              </p>
-              <p className="text-gray-500 italic">
-                * File mô hình 3D tương tác không gian thực đang trong quá trình xuất tối ưu hóa polygon từ xưởng thiết kế.
-              </p>
-            </div>
-
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsArModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-[#1E2229] text-white text-xs font-semibold hover:bg-[#E06D53] transition-colors"
-              >
-                Đã hiểu
-              </button>
-            </div>
-          </div>
+      {/* NÚT MÔ PHỎNG KÍCH THƯỚC NGAY DƯỚI THUMBNAIL */}
+      {arEnabled && (
+        <div className="mt-4 w-full">
+          <button
+            type="button"
+            onClick={() => setIsArModalOpen(true)}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1E2229] to-[#2C323D] hover:from-[#E06D53] hover:to-[#c95b42] text-white text-xs sm:text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            <FaRulerCombined className="text-base text-[#E06D53] group-hover:text-white" />
+            <span>Mô phỏng kích thước trên tay (6cm / 8cm / 10cm)</span>
+          </button>
         </div>
       )}
+
+      {/* VIRTUAL TRY-ON MODAL (Google MediaPipe Hand Measurement + Hỗ trợ tự động cho mọi sản phẩm) */}
+      <VirtualTryOnModal
+        isOpen={isArModalOpen}
+        onClose={() => setIsArModalOpen(false)}
+        productTitle={title}
+        productImage={mainImage}
+      />
     </div>
   );
 };
