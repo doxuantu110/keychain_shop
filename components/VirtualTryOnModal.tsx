@@ -2,10 +2,10 @@
 
 import React, { useState, useRef } from "react";
 import {
-  FaDownload,
   FaXmark,
   FaRulerVertical,
   FaRulerCombined,
+  FaCheck,
 } from "react-icons/fa6";
 
 export const REAL_KEYCHAIN_SIZE_IMAGES: Record<"6cm" | "8cm" | "10cm", string> = {
@@ -17,30 +17,66 @@ export const REAL_KEYCHAIN_SIZE_IMAGES: Record<"6cm" | "8cm" | "10cm", string> =
 export interface SizeOption {
   id: "6cm" | "8cm" | "10cm";
   cm: number;
+  widthCm: number;
   label: string;
   badge?: string;
   desc: string;
 }
 
 export const SIZE_OPTIONS: SizeOption[] = [
-  { id: "6cm", cm: 6, label: "6 cm", desc: "Nhỏ gọn" },
-  { id: "8cm", cm: 8, label: "8 cm", badge: "Phổ biến", desc: "Vừa lòng bàn tay" },
-  { id: "10cm", cm: 10, label: "10 cm", desc: "Nổi bật" },
+  { id: "6cm", cm: 6, widthCm: 2.0, label: "6 cm", desc: "Nhỏ gọn • Móc chìa khóa" },
+  { id: "8cm", cm: 8, widthCm: 2.6, label: "8 cm", badge: "Phổ biến", desc: "Cân đối • Vừa tay & túi" },
+  { id: "10cm", cm: 10, widthCm: 3.2, label: "10 cm", desc: "Nổi bật • Treo balo, cặp" },
 ];
 
-export interface HandPreset {
-  id: "kid" | "small" | "medium" | "large";
-  label: string;
+export type ModelPresetId = "hand-adult" | "crossbody" | "handbag" | "backpack";
+
+export interface ModelPreset {
+  id: ModelPresetId;
   shortLabel: string;
-  lengthCm: number;
+  fullLabel: string;
+  refCm: number;
+  anchor: { x: number; y: number };
+  refDesc: string;
 }
 
-export const HAND_PRESETS: HandPreset[] = [
-  { id: "kid", label: "tay trẻ em (13 cm)", shortLabel: "Trẻ em (13cm)", lengthCm: 13.0 },
-  { id: "small", label: "tay nhỏ (16 cm)", shortLabel: "Nhỏ (16cm)", lengthCm: 16.0 },
-  { id: "medium", label: "tay vừa (18 cm)", shortLabel: "Vừa (18cm)", lengthCm: 18.0 },
-  { id: "large", label: "tay lớn (20 cm)", shortLabel: "Lớn (20cm)", lengthCm: 20.0 },
+export const MODEL_PRESETS: ModelPreset[] = [
+  {
+    id: "hand-adult",
+    shortLabel: "✋ Bàn tay (18cm)",
+    fullLabel: "Bàn tay tiêu chuẩn (18 cm)",
+    refCm: 18.0,
+    anchor: { x: 50, y: 53 },
+    refDesc: "Bàn tay chuẩn: Dài 18 cm",
+  },
+  {
+    id: "crossbody",
+    shortLabel: "💼 Cặp quai chéo",
+    fullLabel: "Cặp quai chéo (22 × 28 cm)",
+    refCm: 22.0,
+    anchor: { x: 78, y: 50 },
+    refDesc: "Cặp quai chéo: Cao 22 × Rộng 28 cm",
+  },
+  {
+    id: "handbag",
+    shortLabel: "👜 Túi xách",
+    fullLabel: "Túi xách tay (28 × 32 cm)",
+    refCm: 28.0,
+    anchor: { x: 64, y: 46 },
+    refDesc: "Túi xách tay: Cao 28 × Rộng 32 cm",
+  },
+  {
+    id: "backpack",
+    shortLabel: "🎒 Cặp sinh viên",
+    fullLabel: "Cặp sinh viên (42 × 30 cm)",
+    refCm: 42.0,
+    anchor: { x: 50, y: 55 },
+    refDesc: "Cặp sinh viên: Cao 42 × Rộng 30 cm",
+  },
 ];
+
+// Cố định 1 thang đo vật lý duy nhất cho tất cả 4 tab: 1 cm = 10.5 px (khung 430px)
+const UNIFORM_PX_PER_CM_AT_430 = 10.5;
 
 interface VirtualTryOnModalProps {
   isOpen: boolean;
@@ -60,17 +96,23 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
       ? productImage
       : `/${productImage}`
     : REAL_KEYCHAIN_SIZE_IMAGES["8cm"];
-  const isTheBaiKeychain = normalizedProductImg.includes("keychain-the-bai") || normalizedProductImg.includes("keychain-real");
+  const isTheBaiKeychain =
+    normalizedProductImg.includes("keychain-the-bai") ||
+    normalizedProductImg.includes("keychain-real");
 
-  const [selectedHand, setSelectedHand] = useState<HandPreset>(HAND_PRESETS[2]); // Mặc định Tay vừa (18cm)
-  const [selectedSize, setSelectedSize] = useState<SizeOption>(SIZE_OPTIONS[1]); // Mặc định 8cm
-  const [showMeasureLine, setShowMeasureLine] = useState<boolean>(false);
+  const [selectedModel, setSelectedModel] = useState<ModelPreset>(MODEL_PRESETS[0]); // Bàn tay (18cm)
+  const [selectedSize, setSelectedSize] = useState<SizeOption>(SIZE_OPTIONS[1]); // 8cm
+  const [showMeasureLine, setShowMeasureLine] = useState<boolean>(true);
 
-  // Vị trí kéo thả của móc khóa trên tay mẫu
-  const [pos, setPos] = useState<{ x: number; y: number }>({ x: 50, y: 56 });
+  const [pos, setPos] = useState<{ x: number; y: number }>(MODEL_PRESETS[0].anchor);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const dragOffset = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  const handleSelectModel = (model: ModelPreset) => {
+    setSelectedModel(model);
+    setPos(model.anchor);
+  };
 
   const handleKeychainPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!stageRef.current) return;
@@ -96,8 +138,8 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
     const clickX = ((e.clientX - rect.left) / rect.width) * 100;
     const clickY = ((e.clientY - rect.top) / rect.height) * 100;
     setPos({
-      x: Math.min(86, Math.max(14, clickX)),
-      y: Math.min(86, Math.max(14, clickY)),
+      x: Math.min(88, Math.max(12, clickX)),
+      y: Math.min(88, Math.max(12, clickY)),
     });
   };
 
@@ -107,8 +149,8 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
     const newX = ((e.clientX - rect.left - dragOffset.current.dx) / rect.width) * 100;
     const newY = ((e.clientY - rect.top - dragOffset.current.dy) / rect.height) * 100;
     setPos({
-      x: Math.min(86, Math.max(14, newX)),
-      y: Math.min(86, Math.max(14, newY)),
+      x: Math.min(88, Math.max(12, newX)),
+      y: Math.min(88, Math.max(12, newY)),
     });
   };
 
@@ -121,105 +163,19 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
     }
   };
 
-  // Lưu ảnh mô phỏng về máy
-  const handleDownloadSnapshot = async () => {
-    const canvas = document.createElement("canvas");
-    const width = 800;
-    const height = 860;
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const loadImg = (src: string): Promise<HTMLImageElement> =>
-      new Promise((resolve, reject) => {
-        const img = new window.Image();
-        img.crossOrigin = "anonymous";
-        img.onload = () => resolve(img);
-        img.onerror = reject;
-        img.src = src;
-      });
-
-    try {
-      ctx.fillStyle = "#EAE6DC";
-      ctx.fillRect(0, 0, width, height);
-
-      ctx.fillStyle = "#1E2229";
-      ctx.font = "bold 22px sans-serif";
-      ctx.fillText(
-        `Craft3D • Móc khóa ${selectedSize.label} trên ${selectedHand.label}`,
-        36,
-        52
-      );
-
-      const activeSrc = isTheBaiKeychain
-        ? REAL_KEYCHAIN_SIZE_IMAGES[selectedSize.id]
-        : normalizedProductImg;
-      const kcImg = await loadImg(activeSrc);
-
-      const stageW = stageRef.current?.clientWidth || 460;
-      const ratioToCanvas = width / stageW;
-      const targetHeight = keychainHeightPx * ratioToCanvas;
-      const targetWidth = (kcImg.width / kcImg.height) * targetHeight;
-
-      const centerX = (pos.x / 100) * width;
-      const centerY = (pos.y / 100) * height;
-
-      ctx.save();
-      ctx.translate(centerX, centerY);
-      ctx.shadowColor = "rgba(15, 20, 28, 0.3)";
-      ctx.shadowBlur = 22;
-      ctx.shadowOffsetX = 4;
-      ctx.shadowOffsetY = 10;
-      ctx.drawImage(kcImg, -targetWidth / 2, -targetHeight / 2, targetWidth, targetHeight);
-      ctx.restore();
-
-      const link = document.createElement("a");
-      link.download = `craft3d-kich-thuoc-${selectedSize.id}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
-    } catch {
-      alert("Không thể lưu ảnh, vui lòng thử lại!");
-    }
-  };
-
   if (!isOpen) return null;
 
-  // CỐ ĐỊNH THANG ĐO VẬT LÝ (1 cm = hằng số cố định trên khung):
-  // -> Đổi cỡ bàn tay (13 / 16 / 18 / 20 cm): BÀN TAY tự nhỏ lại / to ra, móc khóa ĐỨNG YÊN kích thước!
-  // -> Đổi cỡ móc khóa (6 / 8 / 10 cm): MÓC KHÓA tự nhỏ lại / to ra, bàn tay ĐỨNG YÊN kích thước!
+  // 1 thang đo vật lý cố định cho cả 4 mẫu
   const stageH = stageRef.current?.clientHeight || 430;
-  // Trong SVG 460x460, chiều dài từ đầu ngón giữa (y=78) đến cổ tay (y=352) chiếm (274 / 460) chiều cao khung ở tỷ lệ 1.0 (= 18 cm)
-  const baseHand18CmPx = stageH * (274 / 460);
-  const fixedPxPerCm = baseHand18CmPx / 18.0;
+  const pxPerCm = (stageH / 430) * UNIFORM_PX_PER_CM_AT_430;
 
-  // Tỷ lệ phóng to / thu nhỏ của chính BÀN TAY theo cỡ tay đang chọn (lấy 18cm làm mốc 1.0)
-  const handScale = selectedHand.lengthCm / 18.0;
-
-  // Chiều cao cố định của MÓC KHÓA (thân 6/8/10cm + khoen xích thật ~4.0cm) — KHÔNG đổi khi chuyển cỡ tay!
   const totalRealCm = isTheBaiKeychain ? selectedSize.cm + 4.0 : selectedSize.cm;
-  const keychainHeightPx = Math.round(totalRealCm * fixedPxPerCm);
+  const keychainHeightPx = Math.round(totalRealCm * pxPerCm);
 
-  // Đánh giá siêu ngắn gọn, dễ hiểu trong 1 cái nhìn
-  const lengthRatioPct = Math.round((selectedSize.cm / selectedHand.lengthCm) * 100);
-  const verdict =
-    lengthRatioPct <= 38
-      ? {
-          title: "Nhỏ gọn",
-          detail: "Nằm lọt trong lòng bàn tay, không bị vướng.",
-          style: "bg-emerald-50 border-emerald-200 text-emerald-800",
-        }
-      : lengthRatioPct <= 53
-      ? {
-          title: "Vừa tay",
-          detail: "Cân đối nhất khi cầm tay hoặc móc chìa khóa.",
-          style: "bg-[#FDF2EE] border-[#E06D53]/30 text-[#1E2229]",
-        }
-      : {
-          title: "Khá lớn",
-          detail: "Dài hơn nửa tay — hợp treo balo hoặc chọn cỡ nhỏ hơn.",
-          style: "bg-amber-50 border-amber-200 text-amber-900",
-        };
+  const handSvgSizePx = Math.round((18 * pxPerCm) / (274 / 460));
+  const crossbodySvgSizePx = Math.round((22 * pxPerCm) / (242 / 460));
+  const handbagSvgSizePx = Math.round((28 * pxPerCm) / (310 / 460));
+  const backpackSvgSizePx = Math.round((42 * pxPerCm) / (348 / 460));
 
   const activeKeychainImage = isTheBaiKeychain
     ? REAL_KEYCHAIN_SIZE_IMAGES[selectedSize.id]
@@ -234,18 +190,18 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
         className="bg-white rounded-3xl max-w-4xl w-full shadow-2xl border border-gray-200 overflow-hidden my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* HEADER GỌN GÀNG, THỰC TẾ */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-gray-100">
-          <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-xl bg-[#1E2229] text-[#E06D53] flex items-center justify-center">
-              <FaRulerCombined />
+        {/* HEADER */}
+        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-100">
+          <div className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-xl bg-[#1E2229] text-[#E06D53] flex items-center justify-center shadow-xs">
+              <FaRulerCombined className="text-base" />
             </span>
             <div>
-              <h3 className="font-extrabold text-base text-[#1E2229]">
-                Mô Phỏng Kích Thước Trên Tay
+              <h3 className="font-extrabold text-base sm:text-lg text-[#1E2229] tracking-tight">
+                Mô Phỏng Kích Thước Thực Tế
               </h3>
               <p className="text-xs text-gray-500">
-                So sánh trực quan bản 6cm, 8cm và 10cm trên từng cỡ bàn tay chuẩn
+                So sánh trực quan bản 6cm, 8cm và 10cm theo đúng tỷ lệ 1:1
               </p>
             </div>
           </div>
@@ -253,7 +209,7 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center cursor-pointer"
+            className="w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-black flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Đóng"
           >
             <FaXmark />
@@ -262,22 +218,22 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
 
         {/* BODY */}
         <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* CỘT TRÁI: KHUNG BÀN TAY MẪU */}
-          <div className="lg:col-span-7 p-4 sm:p-5 bg-[#F6F4EF]">
-            {/* 4 nút chọn cỡ bàn tay mẫu */}
-            <div className="flex flex-wrap items-center gap-1.5 mb-3">
-              {HAND_PRESETS.map((h) => (
+          {/* CỘT TRÁI (7/12): 4 MODEL MẪU GỌN 1 HÀNG & KHUNG MÔ PHỎNG */}
+          <div className="lg:col-span-7 p-4 sm:p-6 bg-[#F6F4EF] flex flex-col">
+            {/* 4 nút chọn mẫu xếp đều 1 hàng */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3.5">
+              {MODEL_PRESETS.map((m) => (
                 <button
-                  key={h.id}
+                  key={m.id}
                   type="button"
-                  onClick={() => setSelectedHand(h)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                    selectedHand.id === h.id
-                      ? "bg-[#1E2229] text-white border-[#1E2229] shadow-2xs"
+                  onClick={() => handleSelectModel(m)}
+                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate ${
+                    selectedModel.id === m.id
+                      ? "bg-[#1E2229] text-white border-[#1E2229] shadow-xs"
                       : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
                   }`}
                 >
-                  ✋ {h.shortLabel}
+                  {m.shortLabel}
                 </button>
               ))}
             </div>
@@ -288,9 +244,13 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
               onPointerDown={handleStagePointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
-              className="relative w-full h-[400px] sm:h-[430px] rounded-2xl bg-[#EAE6DC] border border-gray-300/80 overflow-hidden select-none flex items-center justify-center cursor-crosshair"
+              style={{
+                backgroundImage: "radial-gradient(rgba(30,34,41,0.08) 1px, transparent 1px)",
+                backgroundSize: `${Math.round(pxPerCm * 2)}px ${Math.round(pxPerCm * 2)}px`,
+              }}
+              className="relative w-full h-[410px] sm:h-[430px] rounded-2xl bg-[#EAE6DC] border border-gray-300/80 overflow-hidden select-none flex items-center justify-center cursor-crosshair"
             >
-              {/* Nút Hiện/Ẩn đường đo */}
+              {/* Nút Hiện/Ẩn kích thước mẫu */}
               <button
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
@@ -298,68 +258,189 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
                   e.stopPropagation();
                   setShowMeasureLine((v) => !v);
                 }}
-                className="absolute top-2.5 left-2.5 z-30 inline-flex items-center gap-1.5 bg-white/95 hover:bg-white px-2.5 py-1 rounded-lg border border-gray-200 text-[11px] font-bold text-gray-700 shadow-2xs cursor-pointer"
+                className="absolute top-3 left-3 z-30 inline-flex items-center gap-1.5 bg-white/95 hover:bg-white px-2.5 py-1 rounded-lg border border-gray-200 text-[11px] font-bold text-gray-700 shadow-2xs cursor-pointer"
               >
                 <FaRulerCombined className="text-[#10B981]" />
-                <span>{showMeasureLine ? "Ẩn đường đo" : "Hiện đường đo"}</span>
+                <span>{showMeasureLine ? "Ẩn kích thước" : "Hiện kích thước"}</span>
               </button>
 
-              {/* Bàn tay mẫu (Tự phóng to / thu nhỏ đúng theo 13cm - 16cm - 18cm - 20cm!) */}
-              <div className="relative w-full h-full flex items-center justify-center pointer-events-none">
-                <svg
-                  viewBox="0 0 460 460"
-                  style={{
-                    transform: `scale(${handScale})`,
-                    transformOrigin: "50% 60%",
-                  }}
-                  className="w-full h-full object-contain transition-transform duration-200 ease-out"
-                >
-                  <defs>
-                    <linearGradient id="skinToneFinal" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#F6D5B8" />
-                      <stop offset="55%" stopColor="#ECC19C" />
-                      <stop offset="100%" stopColor="#DDA87E" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M148 450 L148 345 C128 318 118 282 122 238 C124 214 140 206 149 220 L152 132 C153 112 178 112 180 132 L183 204 L191 96 C192 75 219 75 220 96 L222 198 L233 90 C235 70 262 72 261 92 L256 204 L272 114 C276 96 301 100 298 119 L285 224 L312 164 C320 148 344 156 336 174 L306 264 C298 302 284 328 268 346 L268 450 Z"
-                    fill="url(#skinToneFinal)"
-                    stroke="#C89269"
-                    strokeWidth="1.8"
-                  />
-                  {showMeasureLine && (
-                    <g opacity="0.9">
-                      <line
-                        x1="208"
-                        y1="78"
-                        x2="208"
-                        y2="352"
-                        stroke="#10B981"
-                        strokeWidth="2.5"
-                        strokeDasharray="6 4"
+              {showMeasureLine && (
+                <div className="absolute top-3 right-3 z-20 pointer-events-none">
+                  <span className="px-2.5 py-1 rounded-lg bg-[#1E2229]/85 text-white text-[11px] font-semibold">
+                    {selectedModel.refDesc}
+                  </span>
+                </div>
+              )}
+
+              {/* VẬT MẪU */}
+              <div className="relative w-full h-full flex items-center justify-center pointer-events-none overflow-hidden">
+                {selectedModel.id === "hand-adult" ? (
+                  /* 1. BÀN TAY CHUẨN (18 CM) */
+                  <svg
+                    viewBox="0 0 460 460"
+                    style={{ width: `${handSvgSizePx}px`, height: `${handSvgSizePx}px` }}
+                    className="shrink-0"
+                  >
+                    <defs>
+                      <linearGradient id="skinToneClean" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#F6D5B8" />
+                        <stop offset="55%" stopColor="#ECC19C" />
+                        <stop offset="100%" stopColor="#DDA87E" />
+                      </linearGradient>
+                      <filter id="handShadowClean" x="-10%" y="-10%" width="120%" height="120%">
+                        <feDropShadow dx="0" dy="8" stdDeviation="10" floodOpacity="0.14" />
+                      </filter>
+                    </defs>
+                    <g filter="url(#handShadowClean)">
+                      <path
+                        d="M148 450 L148 345 C128 318 118 282 122 238 C124 214 140 206 149 220 L152 132 C153 112 178 112 180 132 L183 204 L191 96 C192 75 219 75 220 96 L222 198 L233 90 C235 70 262 72 261 92 L256 204 L272 114 C276 96 301 100 298 119 L285 224 L312 164 C320 148 344 156 336 174 L306 264 C298 302 284 328 268 346 L268 450 Z"
+                        fill="url(#skinToneClean)"
+                        stroke="#C89269"
+                        strokeWidth="2"
                       />
-                      <circle cx="208" cy="78" r="5" fill="#10B981" />
-                      <circle cx="208" cy="352" r="5" fill="#10B981" />
-                      <rect x="220" y="96" width="124" height="24" rx="6" fill="#059669" />
-                      <text x="282" y="112" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="bold">
-                        Dài tay: {selectedHand.lengthCm} cm
+                    </g>
+                    {showMeasureLine && (
+                      <g opacity="0.9">
+                        <line x1="208" y1="78" x2="208" y2="352" stroke="#10B981" strokeWidth="3" strokeDasharray="7 4" />
+                        <circle cx="208" cy="78" r="6" fill="#10B981" />
+                        <circle cx="208" cy="352" r="6" fill="#10B981" />
+                      </g>
+                    )}
+                  </svg>
+                ) : selectedModel.id === "crossbody" ? (
+                  /* 2. CẶP QUAI CHÉO (22 CM) */
+                  <svg
+                    viewBox="0 0 460 460"
+                    style={{ width: `${crossbodySvgSizePx}px`, height: `${crossbodySvgSizePx}px` }}
+                    className="shrink-0"
+                  >
+                    <defs>
+                      <linearGradient id="cbCanvasC" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#334155" />
+                        <stop offset="100%" stopColor="#1E293B" />
+                      </linearGradient>
+                      <linearGradient id="cbMetalC" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#E2E8F0" />
+                        <stop offset="100%" stopColor="#64748B" />
+                      </linearGradient>
+                      <filter id="cbDropC" x="-10%" y="-10%" width="120%" height="120%">
+                        <feDropShadow dx="0" dy="14" stdDeviation="14" floodOpacity="0.22" />
+                      </filter>
+                    </defs>
+                    <path d="M95 162 L40 20 M365 162 L420 20" fill="none" stroke="#1E293B" strokeWidth="22" strokeLinecap="round" />
+                    <path d="M95 162 L40 20 M365 162 L420 20" fill="none" stroke="#475569" strokeWidth="12" strokeDasharray="2 3" />
+                    <g filter="url(#cbDropC)">
+                      <rect x="75" y="148" width="310" height="242" rx="26" fill="url(#cbCanvasC)" stroke="#0F172A" strokeWidth="2.5" />
+                      <path d="M75 168 C75 154 86 148 100 148 L360 148 C374 148 385 154 385 168 L385 280 C385 294 374 304 360 304 L100 304 C86 304 75 294 75 280 Z" fill="#3E4C63" stroke="#0F172A" strokeWidth="2" />
+                      <rect x="132" y="148" width="22" height="172" rx="4" fill="#1E293B" />
+                      <rect x="306" y="148" width="22" height="172" rx="4" fill="#1E293B" />
+                      <rect x="129" y="294" width="28" height="22" rx="4" fill="url(#cbMetalC)" />
+                      <rect x="303" y="294" width="28" height="22" rx="4" fill="url(#cbMetalC)" />
+                      <rect x="364" y="156" width="24" height="16" rx="4" fill="#0F172A" />
+                      <circle cx="376" cy="180" r="10" fill="none" stroke="url(#cbMetalC)" strokeWidth="4.5" />
+                    </g>
+                    {showMeasureLine && (
+                      <g opacity="0.85">
+                        <line x1="50" y1="148" x2="50" y2="390" stroke="#10B981" strokeWidth="2.5" strokeDasharray="5 3" />
+                        <line x1="44" y1="148" x2="80" y2="148" stroke="#10B981" strokeWidth="1.8" />
+                        <line x1="44" y1="390" x2="80" y2="390" stroke="#10B981" strokeWidth="1.8" />
+                      </g>
+                    )}
+                  </svg>
+                ) : selectedModel.id === "handbag" ? (
+                  /* 3. TÚI XÁCH TAY (28 CM) */
+                  <svg
+                    viewBox="0 0 460 460"
+                    style={{ width: `${handbagSvgSizePx}px`, height: `${handbagSvgSizePx}px` }}
+                    className="shrink-0"
+                  >
+                    <defs>
+                      <linearGradient id="hbLeatherC" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#9C6B49" />
+                        <stop offset="100%" stopColor="#6D452B" />
+                      </linearGradient>
+                      <linearGradient id="goldRingC" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#FDE68A" />
+                        <stop offset="50%" stopColor="#D97706" />
+                        <stop offset="100%" stopColor="#92400E" />
+                      </linearGradient>
+                      <filter id="hbDropC" x="-10%" y="-10%" width="120%" height="120%">
+                        <feDropShadow dx="0" dy="14" stdDeviation="14" floodOpacity="0.22" />
+                      </filter>
+                    </defs>
+                    <path d="M160 150 C160 68 300 68 300 150" fill="none" stroke="#5C3821" strokeWidth="16" strokeLinecap="round" />
+                    <path d="M160 150 C160 68 300 68 300 150" fill="none" stroke="#8B5A38" strokeWidth="10" strokeLinecap="round" />
+                    <g filter="url(#hbDropC)">
+                      <path d="M95 148 L365 148 L385 388 C386 398 378 406 368 406 L92 406 C82 406 74 398 75 388 Z" fill="url(#hbLeatherC)" stroke="#52321D" strokeWidth="2.5" />
+                      <path d="M95 148 L365 148 L355 245 C354 256 344 265 332 265 L128 265 C116 265 106 256 105 245 Z" fill="#875838" stroke="#5C3821" strokeWidth="2" />
+                      <path d="M103 156 L357 156 L348 242 C347 251 339 258 329 258 L131 258 C121 258 113 251 112 242 Z" fill="none" stroke="#D6B297" strokeWidth="1.2" strokeDasharray="4 3" opacity="0.65" />
+                      <rect x="216" y="246" width="28" height="24" rx="5" fill="url(#goldRingC)" stroke="#78350F" strokeWidth="1.5" />
+                      <circle cx="160" cy="152" r="10" fill="none" stroke="url(#goldRingC)" strokeWidth="4.5" />
+                      <circle cx="300" cy="152" r="10" fill="none" stroke="url(#goldRingC)" strokeWidth="4.5" />
+                    </g>
+                    {showMeasureLine && (
+                      <g opacity="0.85">
+                        <line x1="56" y1="86" x2="56" y2="406" stroke="#10B981" strokeWidth="2.5" strokeDasharray="5 3" />
+                        <line x1="50" y1="86" x2="175" y2="86" stroke="#10B981" strokeWidth="1.8" />
+                        <line x1="50" y1="406" x2="90" y2="406" stroke="#10B981" strokeWidth="1.8" />
+                      </g>
+                    )}
+                  </svg>
+                ) : (
+                  /* 4. CẶP SINH VIÊN (42 CM) */
+                  <svg
+                    viewBox="0 0 460 460"
+                    style={{ width: `${backpackSvgSizePx}px`, height: `${backpackSvgSizePx}px` }}
+                    className="shrink-0"
+                  >
+                    <defs>
+                      <linearGradient id="bpFabricC" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#3B4252" />
+                        <stop offset="100%" stopColor="#242933" />
+                      </linearGradient>
+                      <linearGradient id="bpPocketC" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="#434C5E" />
+                        <stop offset="100%" stopColor="#2E3440" />
+                      </linearGradient>
+                      <linearGradient id="zipMetalC" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#F1F5F9" />
+                        <stop offset="100%" stopColor="#64748B" />
+                      </linearGradient>
+                      <filter id="bagDropC" x="-10%" y="-10%" width="120%" height="120%">
+                        <feDropShadow dx="0" dy="14" stdDeviation="14" floodOpacity="0.22" />
+                      </filter>
+                    </defs>
+                    <path d="M190 56 C190 30 270 30 270 56" fill="none" stroke="#1F242D" strokeWidth="14" strokeLinecap="round" />
+                    <g filter="url(#bagDropC)">
+                      <rect x="105" y="56" width="250" height="348" rx="56" fill="url(#bpFabricC)" stroke="#1B1F27" strokeWidth="2.5" />
+                      <path d="M126 140 C126 76 334 76 334 140" fill="none" stroke="#1E2229" strokeWidth="6" />
+                      <path d="M126 140 C126 76 334 76 334 140" fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="4 4" />
+                      <rect x="128" y="175" width="204" height="196" rx="28" fill="url(#bpPocketC)" stroke="#1E2229" strokeWidth="2" />
+                      <rect x="134" y="181" width="192" height="184" rx="22" fill="none" stroke="#64748B" strokeWidth="1" strokeDasharray="4 4" opacity="0.5" />
+                      <rect x="142" y="196" width="176" height="8" rx="4" fill="#181C23" />
+                      <line x1="148" y1="200" x2="312" y2="200" stroke="#94A3B8" strokeWidth="2.5" strokeDasharray="3 3" />
+                      <rect x="221" y="192" width="18" height="16" rx="4" fill="url(#zipMetalC)" stroke="#334155" strokeWidth="1.5" />
+                      <circle cx="230" cy="214" r="7" fill="none" stroke="url(#zipMetalC)" strokeWidth="3.5" />
+                      <rect x="200" y="340" width="60" height="18" rx="4" fill="#1E2229" />
+                      <text x="230" y="352" textAnchor="middle" fill="#E2E8F0" fontSize="8.5" fontWeight="bold">
+                        CRAFT3D
                       </text>
                     </g>
-                  )}
-                </svg>
+                  </svg>
+                )}
               </div>
 
-              {/* Móc khóa kéo thả */}
+              {/* MÓC KHÓA THẬT */}
               <div
                 onPointerDown={handleKeychainPointerDown}
                 style={{
                   left: `${pos.x}%`,
                   top: `${pos.y}%`,
                   height: `${keychainHeightPx}px`,
-                  transform: "translate(-50%, -50%)",
+                  transform: "translate(-50%, -22%)",
                 }}
                 className={`absolute z-20 cursor-grab active:cursor-grabbing select-none flex items-center justify-center ${
-                  isDragging ? "scale-[1.03]" : "transition-[height] duration-150"
+                  isDragging ? "scale-[1.03]" : "transition-[height,left,top] duration-200"
                 }`}
                 title="Giữ để kéo di chuyển vị trí móc khóa"
               >
@@ -369,7 +450,7 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
                   style={{
                     height: "100%",
                     width: "auto",
-                    filter: "drop-shadow(0 12px 16px rgba(15, 20, 28, 0.35))",
+                    filter: "drop-shadow(0 12px 16px rgba(10, 15, 24, 0.42))",
                   }}
                   className="object-contain pointer-events-none select-none"
                   draggable={false}
@@ -378,66 +459,65 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
             </div>
           </div>
 
-          {/* CỘT PHẢI: CHỌN SIZE + ĐÁNH GIÁ NGẮN GỌN */}
+          {/* CỘT PHẢI (5/12): BỐ CỤC TINH GỌN, CÂN ĐỐI */}
           <div className="lg:col-span-5 p-5 sm:p-6 flex flex-col justify-between bg-white border-t lg:border-t-0 lg:border-l border-gray-100">
-            <div className="space-y-5">
-              {/* 1. Chọn kích thước 6cm / 8cm / 10cm */}
-              <div>
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[#1E2229] flex items-center gap-1.5 mb-3">
-                  <FaRulerVertical className="text-[#E06D53]" />
-                  <span>Chọn kích thước móc khóa</span>
-                </span>
+            <div>
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#1E2229] flex items-center gap-1.5 mb-3.5">
+                <FaRulerVertical className="text-[#E06D53]" />
+                <span>Chọn kích thước móc khóa</span>
+              </span>
 
-                <div className="grid grid-cols-3 gap-2.5">
-                  {SIZE_OPTIONS.map((opt) => {
-                    const active = selectedSize.id === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setSelectedSize(opt)}
-                        className={`relative py-4 px-2 rounded-2xl border-2 text-center transition-all cursor-pointer ${
+              {/* 3 thẻ chọn size xếp dọc sang trọng, cân đối chiều cao với khung trái */}
+              <div className="flex flex-col gap-3">
+                {SIZE_OPTIONS.map((opt) => {
+                  const active = selectedSize.id === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSelectedSize(opt)}
+                      className={`w-full p-4 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                        active
+                          ? "border-[#E06D53] bg-[#FDF2EE]/90 shadow-xs"
+                          : "border-gray-200 hover:border-gray-300 bg-[#FAF9F6]"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg font-extrabold text-[#1E2229]">{opt.label}</span>
+                          {opt.badge && (
+                            <span className="px-2 py-0.5 rounded-full bg-[#E06D53] text-white text-[10px] font-extrabold">
+                              {opt.badge}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-500 mt-0.5">{opt.desc}</p>
+                        <p className="text-[11px] text-gray-400 mt-0.5">
+                          Thân thẻ: {opt.cm} × {opt.widthCm} cm
+                        </p>
+                      </div>
+
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center border-2 transition-colors ${
                           active
-                            ? "border-[#E06D53] bg-[#FDF2EE] shadow-xs"
-                            : "border-gray-200 hover:border-gray-300 bg-[#FAF9F6]"
+                            ? "bg-[#E06D53] border-[#E06D53] text-white"
+                            : "border-gray-300 bg-white text-transparent"
                         }`}
                       >
-                        {opt.badge && (
-                          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.2 rounded-full bg-[#E06D53] text-white text-[9px] font-extrabold">
-                            {opt.badge}
-                          </span>
-                        )}
-                        <div className="text-lg font-extrabold text-[#1E2229]">{opt.label}</div>
-                        <div className="text-[11px] text-gray-500 mt-0.5">{opt.desc}</div>
-                      </button>
-                    );
-                  })}
-                </div>
+                        <FaCheck className="text-[10px]" />
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* 2. Đánh giá ngắn gọn, dễ hiểu */}
-              <div className={`p-4 rounded-2xl border ${verdict.style}`}>
-                <div className="text-sm font-extrabold">
-                  {verdict.title} ({selectedSize.label} / {selectedHand.lengthCm} cm tay)
-                </div>
-                <p className="text-xs mt-1 opacity-90">{verdict.detail}</p>
-              </div>
-
-              <p className="text-[11px] text-gray-400">
-                Mẹo: Chạm hoặc kéo móc khóa để đặt thử ở các vị trí khác nhau trên bàn tay.
+              <p className="text-[11px] text-gray-400 mt-4 leading-relaxed">
+                Mẹo: Chạm hoặc giữ chuột kéo móc khóa trực tiếp trên hình để đặt vào vị trí bạn muốn.
               </p>
             </div>
 
-            {/* FOOTER */}
-            <div className="mt-6 pt-4 border-t border-gray-100 flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={handleDownloadSnapshot}
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#FAF9F6] hover:bg-gray-100 text-[#1E2229] border border-gray-200 text-xs font-bold cursor-pointer"
-              >
-                <FaDownload className="text-[#E06D53]" />
-                <span>Lưu ảnh</span>
-              </button>
+            {/* FOOTER: 1 NÚT XÁC NHẬN CHÍNH GỌN ĐẸP */}
+            <div className="mt-6 pt-4 border-t border-gray-100">
               <button
                 type="button"
                 onClick={() => {
@@ -448,7 +528,7 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
                   );
                   onClose();
                 }}
-                className="flex-1 py-3 px-5 rounded-xl bg-[#1E2229] hover:bg-[#E06D53] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                className="w-full py-3.5 px-5 rounded-xl bg-[#1E2229] hover:bg-[#E06D53] text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
               >
                 Chọn kích thước {selectedSize.label}
               </button>
