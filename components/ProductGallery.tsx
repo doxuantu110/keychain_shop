@@ -2,7 +2,67 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { FaCube, FaMagnifyingGlassPlus, FaXmark, FaRotate, FaShieldHalved } from "react-icons/fa6";
+import { FaCube, FaMagnifyingGlassPlus, FaXmark, FaRulerCombined } from "react-icons/fa6";
+import { ProductImage, ProductVariant } from "@/types/product";
+import VirtualTryOnModal from "./VirtualTryOnModal";
+
+const DEFAULT_FALLBACK_IMAGE = "/images/products/keychain-the-bai-front-back.jpg";
+
+function resolveImageSrc(raw?: string | null): string {
+  if (!raw || typeof raw !== "string") return DEFAULT_FALLBACK_IMAGE;
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_FALLBACK_IMAGE;
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+    return trimmed;
+  }
+  return `/${trimmed}`;
+}
+
+function sortProductImages(list: ProductImage[]): ProductImage[] {
+  return [...list].sort((a, b) => {
+    const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    return (a.imageID || "").localeCompare(b.imageID || "");
+  });
+}
+
+interface GalleryDisplayItem {
+  src: string;
+  label: string;
+  caption: string;
+}
+
+function buildDisplayItem(src: string, alt?: string | null, index = 0): GalleryDisplayItem {
+  if (alt && alt.trim()) {
+    return { src, label: alt.trim(), caption: alt.trim() };
+  }
+  if (src.includes("detail")) {
+    return {
+      src,
+      label: "Chi tiết in 3D",
+      caption: "Cận cảnh độ sắc nét của lớp in 0.16mm và biểu tượng mặt trước",
+    };
+  }
+  if (src.includes("render")) {
+    return {
+      src,
+      label: "Bản vẽ 3D CAD",
+      caption: "Thiết kế kỹ thuật số ba góc độ: mặt trước, mặt sau và cạnh bên",
+    };
+  }
+  if (index === 0) {
+    return {
+      src,
+      label: "Tổng thể sản phẩm",
+      caption: "Hình ảnh sản phẩm thực tế Craft3D",
+    };
+  }
+  return {
+    src,
+    label: `Ảnh ${index + 1}`,
+    caption: "Chi tiết sản phẩm in 3D",
+  };
+}
 
 interface ProductGalleryProps {
   mainImage: string;

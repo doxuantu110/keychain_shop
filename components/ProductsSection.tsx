@@ -62,7 +62,11 @@ const ProductsSection = async () => {
                     <Image
                       src={
                         featuredProduct.mainImage
-                          ? `/${featuredProduct.mainImage}`
+                          ? featuredProduct.mainImage.startsWith("/") ||
+                            featuredProduct.mainImage.startsWith("http://") ||
+                            featuredProduct.mainImage.startsWith("https://")
+                            ? featuredProduct.mainImage
+                            : `/${featuredProduct.mainImage}`
                           : "/images/products/keychain-the-bai-front-back.jpg"
                       }
                       alt={sanitize(featuredProduct.title) || "Móc khóa 3D thẻ bài"}

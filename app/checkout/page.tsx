@@ -480,7 +480,9 @@ export default function CheckoutPage() {
                       <Image
                         src={
                           item.image
-                            ? item.image.startsWith("/")
+                            ? item.image.startsWith("/") ||
+                              item.image.startsWith("http://") ||
+                              item.image.startsWith("https://")
                               ? item.image
                               : `/${item.image}`
                             : "/images/products/keychain-the-bai-front-back.jpg"
