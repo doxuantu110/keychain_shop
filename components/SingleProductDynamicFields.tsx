@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useCallback } from "react";
+import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useProductStore } from "@/app/_zustand/store";
@@ -78,27 +78,7 @@ const SingleProductDynamicFields: React.FC<Props> = ({
     }
   }, [activeVariants, selectedVariant, setSelectedVariant]);
 
-  const allowCustomQr = product.allowCustomQr !== false; // default true for legacy products
-  const allowCustomImage = product.allowCustomImage === true; // default false
-  const estimatedDays =
-    typeof product.estimatedDays === "number" &&
-    Number.isInteger(product.estimatedDays) &&
-    product.estimatedDays >= 1
-      ? product.estimatedDays
-      : 2;
-
-  const availableFonts = useMemo(() => {
-    if (Array.isArray(product.customFontOptions)) {
-      return product.customFontOptions
-        .filter((f) => f && f.enabled === true)
-        .map((f) => ({
-          ...f,
-          cssClass: getFontCssClass(f.name || f.id),
-        }));
-    }
-    return DEFAULT_FONT_OPTIONS;
-  }, [product.customFontOptions]);
-
+  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(initialVariant);
   const [quantityCount, setQuantityCount] = useState<number>(1);
   const [customText, setCustomText] = useState<string>("");
   const [customFont, setCustomFont] = useState<string>(availableFonts[0]?.id || "");
@@ -301,11 +281,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
                     setSelectedVariant(isSelected ? null : variant);
                     setQuantityCount(1);
                   }}
-                  className={`relative flex flex-col p-3 rounded-xl border text-left transition-all ${
-                    isSelected
+                  className={`relative flex flex-col p-3 rounded-xl border text-left transition-all ${isSelected
                       ? "border-[#E06D53] bg-[#FDF2EE] ring-2 ring-[#E06D53]/40 shadow-sm"
                       : "border-gray-200 hover:border-gray-300 bg-white"
-                  } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
+                    } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
                 >
                   <span className="font-bold text-sm text-[#1E2229]">{variant.sizeLabel}</span>
                   {(variant.color || variant.material) && (
@@ -356,11 +335,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
               onChange={(e) => setCustomText(e.target.value)}
               placeholder="VD: HUY & LAN, ANH TUẤN..."
               maxLength={maxLen + 5}
-              className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all ${
-                isTextTooLong
+              className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all ${isTextTooLong
                   ? "border-rose-500 focus:ring-rose-500/20"
                   : "border-gray-200 focus:border-[#E06D53] focus:ring-[#E06D53]/20"
-              }`}
+                }`}
             />
             {isTextTooLong && (
               <p className="text-xs text-rose-600 mt-1">
@@ -552,11 +530,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
           type="button"
           onClick={() => handleAddToCart(false)}
           disabled={!isAvailable}
-          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center border-2 transition-all shadow-sm cursor-pointer ${
-            isAvailable
+          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center border-2 transition-all shadow-sm cursor-pointer ${isAvailable
               ? "border-[#1E2229] text-[#1E2229] hover:bg-[#1E2229] hover:text-white"
               : "border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50"
-          }`}
+            }`}
         >
           Thêm vào giỏ hàng
         </button>
@@ -565,11 +542,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
           type="button"
           onClick={() => handleAddToCart(true)}
           disabled={!isAvailable}
-          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center text-white transition-all shadow-md cursor-pointer ${
-            isAvailable
+          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center text-white transition-all shadow-md cursor-pointer ${isAvailable
               ? "bg-[#E06D53] hover:bg-[#C85A42] hover:translate-y-[-1px]"
               : "bg-gray-300 cursor-not-allowed"
-          }`}
+            }`}
         >
           {isPreorder ? "Đặt trước ngay" : "Mua ngay"}
         </button>

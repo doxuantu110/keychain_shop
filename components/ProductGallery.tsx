@@ -2,66 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { FaCube, FaMagnifyingGlassPlus, FaXmark } from "react-icons/fa6";
-import { ProductImage, ProductVariant } from "@/types/product";
-
-const DEFAULT_FALLBACK_IMAGE = "/images/products/keychain-the-bai-front-back.jpg";
-
-function resolveImageSrc(raw?: string | null): string {
-  if (!raw || typeof raw !== "string") return DEFAULT_FALLBACK_IMAGE;
-  const trimmed = raw.trim();
-  if (!trimmed) return DEFAULT_FALLBACK_IMAGE;
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
-    return trimmed;
-  }
-  return `/${trimmed}`;
-}
-
-function sortProductImages(list: ProductImage[]): ProductImage[] {
-  return [...list].sort((a, b) => {
-    const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
-    if (orderDiff !== 0) return orderDiff;
-    return (a.imageID || "").localeCompare(b.imageID || "");
-  });
-}
-
-interface GalleryDisplayItem {
-  src: string;
-  label: string;
-  caption: string;
-}
-
-function buildDisplayItem(src: string, alt?: string | null, index = 0): GalleryDisplayItem {
-  if (alt && alt.trim()) {
-    return { src, label: alt.trim(), caption: alt.trim() };
-  }
-  if (src.includes("detail")) {
-    return {
-      src,
-      label: "Chi tiết in 3D",
-      caption: "Cận cảnh độ sắc nét của lớp in 0.16mm và biểu tượng mặt trước",
-    };
-  }
-  if (src.includes("render")) {
-    return {
-      src,
-      label: "Bản vẽ 3D CAD",
-      caption: "Thiết kế kỹ thuật số ba góc độ: mặt trước, mặt sau và cạnh bên",
-    };
-  }
-  if (index === 0) {
-    return {
-      src,
-      label: "Tổng thể sản phẩm",
-      caption: "Hình ảnh sản phẩm thực tế Craft3D",
-    };
-  }
-  return {
-    src,
-    label: `Ảnh ${index + 1}`,
-    caption: "Chi tiết sản phẩm in 3D",
-  };
-}
+import { FaCube, FaMagnifyingGlassPlus, FaXmark, FaRotate, FaShieldHalved } from "react-icons/fa6";
 
 interface ProductGalleryProps {
   mainImage: string;
@@ -155,15 +96,15 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
           <FaMagnifyingGlassPlus />
         </button>
 
-        {/* Nút Trải nghiệm AR 3D */}
+        {/* Nút So sánh kích thước trên tay */}
         {arEnabled && (
           <button
             type="button"
             onClick={() => setIsArModalOpen(true)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E2229]/90 backdrop-blur-sm text-white text-xs font-semibold hover:bg-[#E06D53] shadow-md transition-all cursor-pointer"
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E2229]/95 backdrop-blur-sm text-white text-xs font-bold hover:bg-[#E06D53] shadow-lg transition-all cursor-pointer"
           >
-            <FaCube className="text-[#E06D53] text-[11px]" />
-            <span>Trải nghiệm 3D / AR</span>
+            <FaRulerCombined className="text-[#E06D53] text-xs" />
+            <span>So sánh kích thước</span>
           </button>
         )}
 
@@ -185,11 +126,10 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
                 key={`${img.src}-${idx}`}
                 type="button"
                 onClick={() => setActiveIndex(idx)}
-                className={`relative w-20 h-24 sm:w-24 sm:h-28 rounded-2xl p-1.5 border-2 transition-all overflow-hidden flex flex-col items-center justify-between ${
-                  isActive
+                className={`relative w-20 h-24 sm:w-24 sm:h-28 rounded-2xl p-1.5 border-2 transition-all overflow-hidden flex flex-col items-center justify-between ${isActive
                     ? "border-[#E06D53] bg-white shadow-md scale-105"
                     : "border-gray-200 bg-[#FAF9F6] opacity-75 hover:opacity-100 hover:border-gray-300"
-                }`}
+                  }`}
                 aria-label={img.label}
               >
                 <div className="relative w-full h-16 sm:h-20 flex items-center justify-center">
@@ -243,7 +183,7 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
         </div>
       )}
 
-      {/* AR / 3D PREVIEW MODAL */}
+      {/* AR / 3D PREVIEW MODAL (Văn minh, trung thực theo Spec) */}
       {isArModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative border border-gray-100">
@@ -264,16 +204,19 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
                 <h3 className="font-extrabold text-lg text-[#1E2229]">
                   Trải Nghiệm 3D / AR Thực Tế
                 </h3>
-                <span className="text-xs text-gray-500">{title}</span>
+                <span className="text-xs text-gray-500">Móc khóa 3D thẻ bài</span>
               </div>
             </div>
 
             <div className="space-y-3 text-xs text-gray-600 leading-relaxed bg-[#FAF9F6] p-4 rounded-2xl border border-gray-200">
               <p>
-                <strong className="text-[#1E2229]">Bản vẽ CAD 3D:</strong> Bạn có thể kiểm tra trực tiếp các góc độ sản phẩm trong bộ sưu tập ảnh.
+                <strong className="text-[#1E2229]">Bản vẽ CAD 3D:</strong> Bạn có thể kiểm tra trực tiếp ba góc độ (mặt trước, mặt sau và mặt bên) của móc khóa thẻ bài tại thẻ ảnh số 3 trong bộ sưu tập.
               </p>
               <p>
                 <strong className="text-[#1E2229]">Hỗ trợ WebXR & Quick Look:</strong> Hệ thống đã sẵn sàng cổng tích hợp asset 3D định dạng <code>.glb</code> (cho Android Scene Viewer) và <code>.usdz</code> (cho iOS AR Quick Look).
+              </p>
+              <p className="text-gray-500 italic">
+                * File mô hình 3D tương tác không gian thực đang trong quá trình xuất tối ưu hóa polygon từ xưởng thiết kế.
               </p>
             </div>
 
@@ -289,6 +232,14 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
           </div>
         </div>
       )}
+
+      {/* VIRTUAL TRY-ON MODAL (Google MediaPipe Hand Measurement + Hỗ trợ tự động cho mọi sản phẩm) */}
+      <VirtualTryOnModal
+        isOpen={isArModalOpen}
+        onClose={() => setIsArModalOpen(false)}
+        productTitle={title}
+        productImage={mainImage}
+      />
     </div>
   );
 };
