@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import apiClient from "@/lib/api";
 import { formatVND } from "@/types/cart";
 import {
@@ -67,6 +68,69 @@ const AdminOrders = () => {
   const [paymentStatusFilter, setPaymentStatusFilter] = useState("ALL");
   const [paymentMethodFilter, setPaymentMethodFilter] = useState("ALL");
   const [dateRangeFilter, setDateRangeFilter] = useState("all");
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<OrderItem | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+
+  const handleStatusChange = async (orderId: string, nextStatus: string, note: string) => {
+    if (updatingOrderId) return;
+    setUpdatingOrderId(orderId);
+    try {
+      const res = await apiClient.patch(`/api/admin/orders/${orderId}/status`, {
+        status: nextStatus,
+        note,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.details || data.error || "Không thể cập nhật trạng thái đơn hàng");
+        return;
+      }
+      toast.success(data.message || "Đã cập nhật trạng thái đơn hàng!");
+      setCancelTarget(null);
+      setCancelReason("");
+      await Promise.all([fetchOrders(), fetchStats()]);
+    } catch {
+      toast.error("Lỗi kết nối khi cập nhật đơn hàng");
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const getNextStepAction = (status: string): { nextStatus: string; label: string; note: string; btnClass: string } | null => {
+    switch (status?.toUpperCase()) {
+      case "PENDING":
+      case "PENDING_PAYMENT":
+        return {
+          nextStatus: "CONFIRMED",
+          label: "Duyệt đơn",
+          note: "Admin đã duyệt và xác nhận đơn hàng",
+          btnClass: "bg-blue-600 hover:bg-blue-700 text-white",
+        };
+      case "CONFIRMED":
+        return {
+          nextStatus: "PROCESSING",
+          label: "In 3D",
+          note: "Chuyển xưởng bắt đầu in 3D & chế tác",
+          btnClass: "bg-indigo-600 hover:bg-indigo-700 text-white",
+        };
+      case "PROCESSING":
+        return {
+          nextStatus: "SHIPPED",
+          label: "Giao hàng",
+          note: "Đã bàn giao đơn hàng cho đơn vị vận chuyển",
+          btnClass: "bg-amber-600 hover:bg-amber-700 text-white",
+        };
+      case "SHIPPED":
+        return {
+          nextStatus: "DELIVERED",
+          label: "Hoàn tất",
+          note: "Xác nhận khách đã nhận hàng thành công",
+          btnClass: "bg-emerald-600 hover:bg-emerald-700 text-white",
+        };
+      default:
+        return null;
+    }
+  };
 
   // Fetch KPI Stats
   const fetchStats = useCallback(async () => {
@@ -471,14 +535,53 @@ const AdminOrders = () => {
                         {getStatusBadge(order.status)}
                       </td>
 
-                      {/* 7. Nút xem chi tiết */}
+                      {/* 7. Thao tác nhanh: Duyệt / Cập nhật / Hủy / Chi tiết */}
                       <td className="py-3.5 px-4 text-center">
-                        <Link
-                          href={`/admin/orders/${order.id}`}
-                          className="inline-flex items-center px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-[#1E2229] hover:text-white hover:border-[#1E2229] text-xs font-semibold transition-all shadow-xs"
-                        >
-                          Chi tiết
-                        </Link>
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                          {(() => {
+                            const nextAction = getNextStepAction(order.status);
+                            const isBusy = updatingOrderId === order.id;
+                            const canCancel =
+                              order.status?.toUpperCase() !== "DELIVERED" &&
+                              order.status?.toUpperCase() !== "CANCELLED";
+
+                            return (
+                              <>
+                                {nextAction && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() =>
+                                      handleStatusChange(order.id, nextAction.nextStatus, nextAction.note)
+                                    }
+                                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all shadow-xs disabled:opacity-50 ${nextAction.btnClass}`}
+                                  >
+                                    {isBusy ? "..." : nextAction.label}
+                                  </button>
+                                )}
+                                {canCancel && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => {
+                                      setCancelTarget(order);
+                                      setCancelReason("");
+                                    }}
+                                    className="px-2.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 text-[11px] font-bold transition-all disabled:opacity-50"
+                                  >
+                                    Hủy
+                                  </button>
+                                )}
+                                <Link
+                                  href={`/admin/orders/${order.id}`}
+                                  className="inline-flex items-center px-2.5 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-[#1E2229] hover:text-white hover:border-[#1E2229] text-[11px] font-semibold transition-all shadow-xs"
+                                >
+                                  Chi tiết
+                                </Link>
+                              </>
+                            );
+                          })()}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -523,6 +626,59 @@ const AdminOrders = () => {
           </div>
         </div>
       </div>
+
+      {/* Modal xác nhận hủy đơn hàng */}
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+            <h3 className="text-lg font-extrabold text-[#1E2229]">
+              Xác nhận hủy đơn #{cancelTarget.orderCode}
+            </h3>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Hệ thống sẽ tự động hoàn lại số lượng tồn kho cho các biến thể và gửi email thông báo hủy đơn cho khách hàng.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Lý do hủy đơn (tùy chọn):
+              </label>
+              <input
+                type="text"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="VD: Khách yêu cầu hủy / Hết phôi..."
+                className="w-full px-3.5 py-2 rounded-xl border border-gray-200 text-xs bg-[#FAF9F6] focus:bg-white focus:outline-none focus:border-[#E06D53]"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={updatingOrderId === cancelTarget.id}
+                onClick={() => {
+                  setCancelTarget(null);
+                  setCancelReason("");
+                }}
+                className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                Đóng
+              </button>
+              <button
+                type="button"
+                disabled={updatingOrderId === cancelTarget.id}
+                onClick={() =>
+                  handleStatusChange(
+                    cancelTarget.id,
+                    "CANCELLED",
+                    cancelReason.trim() || "Admin hủy đơn hàng"
+                  )
+                }
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {updatingOrderId === cancelTarget.id ? "Đang hủy..." : "Xác nhận hủy đơn"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -105,6 +105,9 @@ const Header = () => {
                       </li>
                     )}
                     <li>
+                      <Link href="/orders">Đơn hàng của tôi</Link>
+                    </li>
+                    <li>
                       <Link href="/order-lookup">Tra cứu đơn hàng</Link>
                     </li>
                     <li className="border-t border-gray-100 mt-1 pt-1">
@@ -148,13 +151,23 @@ const Header = () => {
                 </Link>
               ))}
               <div className="border-t border-gray-100 pt-2 mt-2">
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-800 hover:bg-[#F5F3EF] hover:text-[#E06D53] transition-colors"
-                >
-                  Tài khoản của bạn
-                </Link>
+                {session ? (
+                  <Link
+                    href="/orders"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-800 hover:bg-[#F5F3EF] hover:text-[#E06D53] transition-colors"
+                  >
+                    Đơn hàng của tôi
+                  </Link>
+                ) : (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-800 hover:bg-[#F5F3EF] hover:text-[#E06D53] transition-colors"
+                  >
+                    Tài khoản của bạn
+                  </Link>
+                )}
                 <Link
                   href="/cart"
                   onClick={() => setMobileMenuOpen(false)}

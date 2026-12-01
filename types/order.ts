@@ -13,7 +13,10 @@ export interface OrderItemInput {
   quantity: number;
   customText?: string | null;
   customFont?: string | null;
+  customColor?: string | null;
+  claspType?: string | null;
   customQrUrl?: string | null;
+  customImageUrl?: string | null;
 }
 
 export interface CreateOrderInput {
@@ -40,9 +43,16 @@ export interface OrderItemSnapshot {
   unitPrice: number;
   productTitle: string;
   sizeLabel?: string | null;
+  sku?: string | null;
+  color?: string | null;
+  material?: string | null;
   customText?: string | null;
   customFont?: string | null;
+  customColor?: string | null;
+  claspType?: string | null;
   customQrUrl?: string | null;
+  customImageUrl?: string | null;
+  customizationFee?: number;
   isEstimatedSnapshot?: boolean;
   snapshotSource?: string;
 
@@ -95,6 +105,7 @@ export interface OrderPaymentItem {
 export interface CustomerOrder {
   id: string;
   orderCode: string;
+  userId?: string | null;
   name: string;
   lastname: string;
   fullName?: string | null;

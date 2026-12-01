@@ -54,11 +54,18 @@ interface OrderDetail {
     variantId?: string;
     productTitle: string;
     sizeLabel?: string;
+    sku?: string;
+    color?: string;
+    material?: string;
     unitPrice: number;
     quantity: number;
     customText?: string;
     customFont?: string;
+    customColor?: string;
+    claspType?: string;
     customQrUrl?: string;
+    customImageUrl?: string;
+    customizationFee?: number;
     snapshotSource?: string;
     product?: {
       id: string;
@@ -121,17 +128,28 @@ const AdminSingleOrder = () => {
   const [resendEventType, setResendEventType] = useState("ORDER_CONFIRMATION");
   const [resendLoading, setResendLoading] = useState(false);
 
+  const resolveOrderImageSrc = (raw?: string | null) => {
+    if (!raw || typeof raw !== "string") return "/images/products/keychain-the-bai-front-back.jpg";
+    const trimmed = raw.trim();
+    if (!trimmed) return "/images/products/keychain-the-bai-front-back.jpg";
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+      return trimmed;
+    }
+    return `/${trimmed}`;
+  };
+
   const fetchOrderDetail = useCallback(async () => {
     if (!params?.id) return;
     setLoading(true);
     try {
-      const res = await apiClient.get(`/api/admin/orders/${params.id}`);
+      const res = await apiClient.get(`/api/admin/orders/${params.id}`, { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         setOrder(data);
         setInternalNoteText(data.internalNotes || "");
       } else {
-        toast.error("Không tìm thấy thông tin đơn hàng");
+        const errData = await res.json().catch(() => ({}));
+        toast.error(errData.details || errData.error || "Không tìm thấy thông tin đơn hàng");
       }
     } catch (err: any) {
       console.error("Error fetching order detail:", err);
@@ -380,10 +398,10 @@ const AdminSingleOrder = () => {
                     {/* Image */}
                     <div className="w-20 h-20 bg-gray-50 rounded-2xl border border-gray-100 flex-shrink-0 overflow-hidden relative">
                       <Image
-                        src={item.product?.mainImage || "/images/products/keychain-the-bai-front-back.jpg"}
+                        src={resolveOrderImageSrc(item.product?.mainImage)}
                         alt={item.productTitle}
                         fill
-                        className="object-cover"
+                        className="object-contain p-1"
                       />
                     </div>
 
@@ -392,11 +410,28 @@ const AdminSingleOrder = () => {
                       <div className="flex justify-between items-start">
                         <div>
                           <h4 className="text-sm font-bold text-[#1E2229]">{item.productTitle}</h4>
-                          {item.sizeLabel && (
-                            <span className="text-xs text-gray-500 font-medium">
-                              Kích thước: <strong>{item.sizeLabel}</strong>
-                            </span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500 font-medium mt-0.5">
+                            {item.sizeLabel && (
+                              <span>
+                                Kích thước: <strong>{item.sizeLabel}</strong>
+                              </span>
+                            )}
+                            {item.color && (
+                              <span>
+                                Màu: <strong>{item.color}</strong>
+                              </span>
+                            )}
+                            {item.material && (
+                              <span>
+                                Chất liệu: <strong>{item.material}</strong>
+                              </span>
+                            )}
+                            {item.sku && (
+                              <span className="font-mono text-[11px] bg-gray-100 px-1.5 py-0.5 rounded text-gray-600">
+                                SKU: {item.sku}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="text-right">
                           <span className="text-sm font-extrabold text-[#1E2229]">
@@ -409,7 +444,7 @@ const AdminSingleOrder = () => {
                       </div>
 
                       {/* 3D Customization Card */}
-                      {(item.customText || item.customFont || item.customQrUrl) && (
+                      {(item.customText || item.customFont || item.customColor || item.claspType || item.customQrUrl || item.customImageUrl) && (
                         <div className="mt-3 p-3 rounded-xl bg-[#FAF9F6] border border-[#F5E6E0] text-xs space-y-1">
                           <div className="text-[11px] font-bold text-[#E06D53] uppercase tracking-wider">
                             ✨ Thông tin khắc laser in 3D:
@@ -424,9 +459,32 @@ const AdminSingleOrder = () => {
                               Kiểu chữ / Font: <span className="font-semibold">{item.customFont}</span>
                             </div>
                           )}
+                          {item.customColor && (
+                            <div className="text-gray-600">
+                              Màu chữ / họa tiết: <span className="font-semibold">{item.customColor}</span>
+                            </div>
+                          )}
+                          {item.claspType && (
+                            <div className="text-gray-600">
+                              Loại khoen móc: <span className="font-semibold">{item.claspType}</span>
+                            </div>
+                          )}
                           {item.customQrUrl && (
                             <div className="text-gray-600 truncate">
                               Link QR khắc mặt sau: <a href={item.customQrUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline">{item.customQrUrl}</a>
+                            </div>
+                          )}
+                          {item.customImageUrl && (
+                            <div className="text-gray-600 flex items-center gap-2 pt-1">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={item.customImageUrl}
+                                alt="Ảnh khách tải lên"
+                                className="w-12 h-12 object-cover rounded border bg-white flex-shrink-0"
+                              />
+                              <a href={item.customImageUrl} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline truncate">
+                                Xem ảnh in đính kèm
+                              </a>
                             </div>
                           )}
                         </div>
@@ -759,7 +817,12 @@ const AdminSingleOrder = () => {
                   Quay lại
                 </button>
                 <button
-                  onClick={() => handleStatusTransition("CANCELLED", { reason: cancelReason })}
+                  onClick={() =>
+                    handleStatusTransition("CANCELLED", {
+                      reason: cancelReason,
+                      note: cancelReason.trim() || "Admin hủy đơn hàng",
+                    })
+                  }
                   disabled={actionLoading}
                   className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors"
                 >

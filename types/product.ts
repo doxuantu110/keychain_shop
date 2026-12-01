@@ -1,3 +1,18 @@
+export interface CustomFontOption {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+
+export interface ProductImage {
+  imageID: string;
+  productID: string;
+  variantId?: string | null;
+  image: string;
+  alt?: string | null;
+  sortOrder?: number;
+}
+
 export interface ProductVariant {
   id: string;
   productId: string;
@@ -11,14 +26,9 @@ export interface ProductVariant {
   isStockAudited?: boolean;
   allowPreorder: boolean;
   isActive: boolean;
+  images?: ProductImage[];
   createdAt?: string;
   updatedAt?: string;
-}
-
-export interface ProductImage {
-  imageID: string;
-  productID: string;
-  image: string;
 }
 
 export interface ProductCategory {
@@ -38,6 +48,10 @@ export interface Product {
   inStock: number; // 1 nếu còn hàng/preorder, 0 nếu hết
   isCustomizable: boolean;
   maxCustomTextLength: number;
+  allowCustomQr?: boolean;
+  allowCustomImage?: boolean;
+  customFontOptions?: CustomFontOption[] | null;
+  estimatedDays?: number;
   isActive: boolean;
 
   // AR & 3D Assets
@@ -51,7 +65,7 @@ export interface Product {
 
   category?: ProductCategory;
   categoryId?: string;
+  merchantId?: string;
   variants?: ProductVariant[];
   images?: ProductImage[];
 }
-

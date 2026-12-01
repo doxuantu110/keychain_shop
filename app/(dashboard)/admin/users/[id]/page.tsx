@@ -2,9 +2,11 @@
 import { DashboardSidebar } from "@/components";
 import React, { useEffect, useState, use } from "react";
 import toast from "react-hot-toast";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isValidEmailAddressFormat } from "@/lib/utils";
 import apiClient from "@/lib/api";
+import { FaArrowLeft, FaFloppyDisk, FaTrash } from "react-icons/fa6";
 
 interface DashboardUserDetailsProps {
   params: Promise<{ id: string }>;
@@ -13,164 +15,236 @@ interface DashboardUserDetailsProps {
 const DashboardSingleUserPage = ({ params }: DashboardUserDetailsProps) => {
   const resolvedParams = use(params);
   const id = resolvedParams.id;
-
-  const [userInput, setUserInput] = useState<{
-    email: string;
-    newPassword: string;
-    role: string;
-  }>({
-    email: "",
-    newPassword: "",
-    role: "",
-  });
   const router = useRouter();
 
-  const deleteUser = async () => {
-    const requestOptions = {
-      method: "DELETE",
-    };
+  const [userInput, setUserInput] = useState({
+    email: "",
+    newPassword: "",
+    role: "user",
+    name: "",
+    lastname: "",
+    phone: "",
+    address: "",
+  });
+  const [loading, setLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    setLoading(true);
     apiClient
-      .delete(`/api/users/${id}`, requestOptions)
-      .then((response) => {
-        if (response.status === 204) {
-          toast.success("User deleted successfully");
-          router.push("/admin/users");
-        } else {
-          throw Error("There was an error while deleting user");
+      .get(`/api/admin/users/${id}`, { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.details || data.error || "Không tìm thấy người dùng");
         }
+        setUserInput({
+          email: data?.email || "",
+          newPassword: "",
+          role: data?.role || "user",
+          name: data?.name || "",
+          lastname: data?.lastname || "",
+          phone: data?.phone || "",
+          address: data?.address || "",
+        });
       })
-      .catch((error) => {
-        toast.error("There was an error while deleting user");
-      });
-  };
+      .catch((err) => {
+        toast.error(err?.message || "Lỗi tải thông tin người dùng");
+      })
+      .finally(() => setLoading(false));
+  }, [id]);
 
-  const updateUser = async () => {
-    if (
-      userInput.email.length > 3 &&
-      userInput.role.length > 0 &&
-      userInput.newPassword.length > 0
-    ) {
-      if (!isValidEmailAddressFormat(userInput.email)) {
-        toast.error("You entered invalid email address format");
-        return;
-      }
+  const updateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = userInput.email.trim().toLowerCase();
 
-      if (userInput.newPassword.length > 7) {
-        try {
-          const response = await apiClient.put(`/api/users/${id}`, {
-            email: userInput.email,
-            password: userInput.newPassword,
-            role: userInput.role,
-          });
-
-          if (response.status === 200) {
-            await response.json();
-            toast.success("User successfully updated");
-          } else {
-            const errorData = await response.json();
-            toast.error(errorData.error || "Error while updating user");
-          }
-        } catch (error) {
-          console.error("Error updating user:", error);
-          toast.error("There was an error while updating user");
-        }
-      } else {
-        toast.error("Password must be longer than 7 characters");
-        return;
-      }
-    } else {
-      toast.error("For updating a user you must enter all values");
+    if (!isValidEmailAddressFormat(cleanEmail)) {
+      toast.error("Địa chỉ email không hợp lệ");
       return;
+    }
+
+    if (userInput.newPassword && userInput.newPassword.length < 8) {
+      toast.error("Mật khẩu mới phải có ít nhất 8 ký tự");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const payload: Record<string, string> = {
+        email: cleanEmail,
+        role: userInput.role,
+      };
+      if (userInput.newPassword) {
+        payload.password = userInput.newPassword;
+      }
+
+      const response = await apiClient.put(`/api/users/${id}`, payload);
+      const data = await response.json().catch(() => ({}));
+
+      if (response.ok) {
+        toast.success("Cập nhật thông tin người dùng thành công!");
+        setUserInput((prev) => ({ ...prev, newPassword: "" }));
+      } else {
+        toast.error(data.error || data.details || "Không thể cập nhật người dùng");
+      }
+    } catch {
+      toast.error("Lỗi kết nối khi cập nhật người dùng");
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  useEffect(() => {
-    // sending API request for a single user
-    apiClient
-      .get(`/api/users/${id}`)
-      .then((res) => {
-        return res.json();
-      })
-      .then((data) => {
-        setUserInput({
-          email: data?.email,
-          newPassword: "",
-          role: data?.role,
-        });
-      });
-  }, [id]);
+  const deleteUser = async () => {
+    setIsDeleting(true);
+    try {
+      const response = await apiClient.delete(`/api/users/${id}`);
+      if (response.status === 204) {
+        toast.success("Đã xóa tài khoản người dùng");
+        router.push("/admin/users");
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast.error(err.error || "Không thể xóa người dùng");
+      }
+    } catch {
+      toast.error("Lỗi kết nối khi xóa người dùng");
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
-  return (
-    <div className="bg-white flex justify-start max-w-screen-2xl mx-auto xl:h-full max-xl:flex-col max-xl:gap-y-5">
-      <DashboardSidebar />
-      <div className="flex flex-col gap-y-7 xl:pl-5 max-xl:px-5 w-full">
-        <h1 className="text-3xl font-semibold">User details</h1>
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Email:</span>
-            </div>
-            <input
-              type="email"
-              className="input input-bordered w-full max-w-xs"
-              value={userInput.email}
-              onChange={(e) =>
-                setUserInput({ ...userInput, email: e.target.value })
-              }
-            />
-          </label>
-        </div>
-
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">New password:</span>
-            </div>
-            <input
-              type="password"
-              className="input input-bordered w-full max-w-xs"
-              onChange={(e) =>
-                setUserInput({ ...userInput, newPassword: e.target.value })
-              }
-              value={userInput.newPassword}
-            />
-          </label>
-        </div>
-
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">User role: </span>
-            </div>
-            <select
-              className="select select-bordered"
-              value={userInput.role}
-              onChange={(e) =>
-                setUserInput({ ...userInput, role: e.target.value })
-              }
-            >
-              <option value="admin">admin</option>
-              <option value="user">user</option>
-            </select>
-          </label>
-        </div>
-        <div className="flex gap-x-2 max-sm:flex-col">
-          <button
-            type="button"
-            className="uppercase bg-blue-500 px-10 py-5 text-lg border border-black border-gray-300 font-bold text-white shadow-sm hover:bg-blue-600 hover:text-white focus:outline-none focus:ring-2"
-            onClick={updateUser}
-          >
-            Update user
-          </button>
-          <button
-            type="button"
-            className="uppercase bg-red-600 px-10 py-5 text-lg border border-black border-gray-300 font-bold text-white shadow-sm hover:bg-red-700 hover:text-white focus:outline-none focus:ring-2"
-            onClick={deleteUser}
-          >
-            Delete user
-          </button>
+  if (loading) {
+    return (
+      <div className="bg-[#FAF9F6] min-h-screen flex flex-col xl:flex-row">
+        <DashboardSidebar />
+        <div className="flex-1 p-10 text-center text-sm text-gray-500">
+          Đang tải thông tin người dùng...
         </div>
       </div>
+    );
+  }
+
+  return (
+    <div className="bg-[#FAF9F6] min-h-screen flex flex-col xl:flex-row">
+      <DashboardSidebar />
+      <main className="flex-1 p-6 sm:p-10 max-w-2xl space-y-6">
+        <div>
+          <Link
+            href="/admin/users"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-[#E06D53] mb-2"
+          >
+            <FaArrowLeft /> Quay lại danh sách người dùng
+          </Link>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1E2229]">
+            Chi Tiết &amp; Phân Quyền Người Dùng
+          </h1>
+        </div>
+
+        <form
+          onSubmit={updateUser}
+          className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-5"
+        >
+          {(userInput.lastname || userInput.name || userInput.phone || userInput.address) && (
+            <div className="p-4 rounded-2xl bg-[#FAF9F6] border border-gray-200 text-xs space-y-1">
+              <div className="font-bold text-[#1E2229]">
+                Hồ sơ khách hàng: {`${userInput.lastname} ${userInput.name}`.trim() || "—"}
+              </div>
+              {userInput.phone && <div className="text-gray-600">SĐT: {userInput.phone}</div>}
+              {userInput.address && <div className="text-gray-600">Địa chỉ: {userInput.address}</div>}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Email <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="email"
+              required
+              className="input input-bordered w-full bg-[#FAF9F6]"
+              value={userInput.email}
+              onChange={(e) => setUserInput({ ...userInput, email: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Mật khẩu mới (để trống nếu không đổi)
+            </label>
+            <input
+              type="password"
+              placeholder="Nhập mật khẩu mới (tối thiểu 8 ký tự)"
+              className="input input-bordered w-full bg-[#FAF9F6]"
+              value={userInput.newPassword}
+              onChange={(e) => setUserInput({ ...userInput, newPassword: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Vai trò (Role)
+            </label>
+            <select
+              className="select select-bordered w-full bg-[#FAF9F6]"
+              value={userInput.role}
+              onChange={(e) => setUserInput({ ...userInput, role: e.target.value })}
+            >
+              <option value="user">Khách hàng (user)</option>
+              <option value="admin">Quản trị viên (admin)</option>
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-colors"
+            >
+              <FaTrash />
+              <span>Xóa tài khoản</span>
+            </button>
+
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#1E2229] hover:bg-[#E06D53] text-white text-xs sm:text-sm font-bold transition-colors disabled:opacity-50"
+            >
+              <FaFloppyDisk />
+              <span>{isSaving ? "Đang lưu..." : "Lưu thay đổi"}</span>
+            </button>
+          </div>
+        </form>
+
+        {confirmDeleteOpen && (
+          <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4">
+              <h3 className="text-lg font-extrabold text-[#1E2229]">Xác nhận xóa tài khoản</h3>
+              <p className="text-xs sm:text-sm text-gray-600">
+                Bạn có chắc muốn xóa tài khoản <strong>{userInput.email}</strong> không?
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setConfirmDeleteOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={deleteUser}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                >
+                  {isDeleting ? "Đang xóa..." : "Xác nhận xóa"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
     </div>
   );
 };

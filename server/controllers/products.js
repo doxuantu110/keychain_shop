@@ -7,6 +7,82 @@ const ALLOWED_FILTER_TYPES = ['price', 'rating', 'category', 'inStock', 'outOfSt
 const ALLOWED_OPERATORS = ['gte', 'lte', 'gt', 'lt', 'equals', 'contains'];
 const ALLOWED_SORT_VALUES = ['defaultSort', 'titleAsc', 'titleDesc', 'lowPrice', 'highPrice'];
 
+const ALLOWED_IMAGE_ORDER = [
+  { sortOrder: "asc" },
+  { imageID: "asc" },
+];
+
+function validateCustomFontOptions(fontOptions) {
+  if (fontOptions === null) {
+    return null;
+  }
+  if (!Array.isArray(fontOptions)) {
+    throw new AppError("customFontOptions must be an array or null", 400);
+  }
+  const seenIds = new Set();
+  return fontOptions.map((item, idx) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new AppError(`customFontOptions[${idx}] must be an object`, 400);
+    }
+    const keys = Object.keys(item);
+    const allowedKeys = ["id", "name", "enabled"];
+    if (keys.some((k) => !allowedKeys.includes(k))) {
+      throw new AppError(`customFontOptions[${idx}] contains unsupported fields`, 400);
+    }
+    if (typeof item.id !== "string" || item.id.trim().length === 0) {
+      throw new AppError(`customFontOptions[${idx}].id must be a non-empty string`, 400);
+    }
+    if (typeof item.name !== "string" || item.name.trim().length === 0) {
+      throw new AppError(`customFontOptions[${idx}].name must be a non-empty string`, 400);
+    }
+    if (typeof item.enabled !== "boolean") {
+      throw new AppError(`customFontOptions[${idx}].enabled must be a boolean`, 400);
+    }
+    const cleanId = item.id.trim();
+    if (seenIds.has(cleanId)) {
+      throw new AppError(`Duplicate font id "${cleanId}" in customFontOptions`, 400);
+    }
+    seenIds.add(cleanId);
+    return {
+      id: cleanId,
+      name: item.name.trim(),
+      enabled: item.enabled,
+    };
+  });
+}
+
+function validateCustomizationFields(body) {
+  const result = {};
+
+  if (body.allowCustomQr !== undefined) {
+    if (typeof body.allowCustomQr !== "boolean") {
+      throw new AppError("allowCustomQr must be a boolean", 400);
+    }
+    result.allowCustomQr = body.allowCustomQr;
+  }
+
+  if (body.allowCustomImage !== undefined) {
+    if (typeof body.allowCustomImage !== "boolean") {
+      throw new AppError("allowCustomImage must be a boolean", 400);
+    }
+    result.allowCustomImage = body.allowCustomImage;
+  }
+
+  if (body.estimatedDays !== undefined) {
+    const raw = body.estimatedDays;
+    if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 1) {
+      throw new AppError("estimatedDays must be an integer >= 1", 400);
+    }
+    result.estimatedDays = raw;
+  }
+
+  if (body.customFontOptions !== undefined) {
+    result.customFontOptions = validateCustomFontOptions(body.customFontOptions);
+  }
+
+  return result;
+}
+
 // Security: Input validation functions
 function validateFilterType(filterType) {
   return ALLOWED_FILTER_TYPES.includes(filterType);
@@ -94,7 +170,9 @@ const getAllProducts = asyncHandler(async (request, response) => {
         variants: {
           orderBy: { price: "asc" },
         },
-        images: true,
+        images: {
+        orderBy: ALLOWED_IMAGE_ORDER,
+      },
       },
       orderBy: { createdAt: "desc" },
     });
@@ -223,7 +301,9 @@ const getAllProducts = asyncHandler(async (request, response) => {
         where: { isActive: true },
         orderBy: { price: "asc" },
       },
-      images: true,
+      images: {
+        orderBy: ALLOWED_IMAGE_ORDER,
+      },
     };
 
     let products;
@@ -328,6 +408,8 @@ const createProduct = asyncHandler(async (request, response) => {
     throw new AppError("Missing required field: categoryId", 400);
   }
 
+  const customizationData = validateCustomizationFields(request.body);
+
   const product = await prisma.product.create({
     data: {
       merchantId,
@@ -342,6 +424,7 @@ const createProduct = asyncHandler(async (request, response) => {
       inStock: inStock !== undefined ? inStock : 0,
       isCustomizable: isCustomizable !== undefined ? Boolean(isCustomizable) : true,
       maxCustomTextLength: maxCustomTextLength ? parseInt(maxCustomTextLength, 10) : 30,
+      ...customizationData,
       arEnabled: Boolean(arEnabled),
       glbUrl: glbUrl || null,
       usdzUrl: usdzUrl || null,
@@ -398,8 +481,12 @@ const updateProduct = asyncHandler(async (request, response) => {
     throw new AppError("Product not found", 404);
   }
 
+  const customizationData = validateCustomizationFields(request.body);
+
   // Updating found product
-  const updateData = {};
+  const updateData = {
+    ...customizationData,
+  };
   if (merchantId !== undefined) updateData.merchantId = merchantId;
   if (title !== undefined) updateData.title = title;
   if (mainImage !== undefined) updateData.mainImage = mainImage;
@@ -442,14 +529,23 @@ const deleteProduct = asyncHandler(async (request, response) => {
     throw new AppError("Product ID is required", 400);
   }
 
+  const existingProduct = await prisma.product.findUnique({
+    where: { id },
+    select: { id: true },
+  });
+
+  if (!existingProduct) {
+    throw new AppError("Product not found", 404);
+  }
+
   // Check for related records in order_product table
-  const relatedOrderProductItems = await prisma.customer_order_product.findMany({
+  const relatedOrderProductCount = await prisma.customer_order_product.count({
     where: {
       productId: id,
     },
   });
-  
-  if (relatedOrderProductItems.length > 0) {
+
+  if (relatedOrderProductCount > 0) {
     throw new AppError("Cannot delete product because it has associated customer orders. Set isActive to false instead.", 400);
   }
 
@@ -495,7 +591,9 @@ const searchProducts = asyncHandler(async (request, response) => {
         where: { isActive: true },
         orderBy: { price: "asc" },
       },
-      images: true,
+      images: {
+        orderBy: ALLOWED_IMAGE_ORDER,
+      },
     },
   });
 
@@ -523,7 +621,9 @@ const getProductById = asyncHandler(async (request, response) => {
         where: isRequestedAdminMode ? {} : { isActive: true },
         orderBy: { price: "asc" },
       },
-      images: true,
+      images: {
+        orderBy: ALLOWED_IMAGE_ORDER,
+      },
     },
   });
   
@@ -541,4 +641,6 @@ module.exports = {
   deleteProduct,
   searchProducts,
   getProductById,
+  validateCustomFontOptions,
+  validateCustomizationFields,
 };

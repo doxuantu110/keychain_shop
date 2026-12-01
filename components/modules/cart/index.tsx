@@ -125,8 +125,8 @@ export const CartModule = () => {
                         </button>
                       </div>
 
-                      {/* Chi tiết khắc tên */}
-                      {(product.customText || product.customQrUrl) && (
+                      {/* Chi tiết khắc tên & ảnh tùy chỉnh */}
+                      {(product.customText || product.customQrUrl || product.customImageUrl) && (
                         <div className="mt-2.5 p-2 rounded-lg bg-[#FAF9F6] border border-gray-200 text-xs text-gray-700 flex flex-col gap-1">
                           {product.customText && (
                             <div className="flex items-center gap-1.5 font-medium">
@@ -139,6 +139,19 @@ export const CartModule = () => {
                             <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
                               <FaQrcode className="text-gray-400" />
                               <span className="truncate max-w-[200px]">QR: {product.customQrUrl}</span>
+                            </div>
+                          )}
+                          {product.customImageUrl && (
+                            <div className="flex items-center gap-2 pt-1">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={product.customImageUrl}
+                                alt="Ảnh tùy chỉnh"
+                                className="w-10 h-10 object-cover rounded border bg-white"
+                              />
+                              <span className="text-[11px] text-emerald-700 font-medium">
+                                Đã đính kèm ảnh in riêng tư
+                              </span>
                             </div>
                           )}
                         </div>

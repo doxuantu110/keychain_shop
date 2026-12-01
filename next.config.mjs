@@ -1,14 +1,11 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     images: {
-        remotePatterns: [
-          {
-            protocol: 'https',
-            hostname: 'placehold.co',
-            port: ""
-          },
-        ],
-      },
+      remotePatterns: [
+        { protocol: "https", hostname: "placehold.co", port: "" },
+        { protocol: "https", hostname: "*.blob.core.windows.net", port: "" },
+      ],
+  },
     env: {
         NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
     },

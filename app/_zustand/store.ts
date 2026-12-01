@@ -25,7 +25,10 @@ export type AddToCartPayload = {
   allowPreorder?: boolean;
   customText?: string | null;
   customFont?: string | null;
+  customColor?: string | null;
+  claspType?: string | null;
   customQrUrl?: string | null;
+  customImageUrl?: string | null;
   // Fallbacks for legacy callers
   id?: string;
   title?: string;
@@ -37,7 +40,7 @@ export type Actions = {
   updateCartAmount: (cartItemIdOrId: string, quantity: number) => void;
   updateCustomization: (
     cartItemIdOrId: string,
-    customization: { customText?: string; customFont?: string; customQrUrl?: string }
+    customization: { customText?: string; customFont?: string; customQrUrl?: string; customImageUrl?: string }
   ) => void;
   calculateTotals: () => void;
   clearCart: () => void;
@@ -59,7 +62,10 @@ export const useProductStore = create<State & Actions>()(
           const productTitle = newProduct.productTitle || newProduct.title || "";
           const customText = newProduct.customText ? newProduct.customText.trim() : null;
           const customFont = newProduct.customFont ? newProduct.customFont.trim() : null;
+          const customColor = newProduct.customColor ? newProduct.customColor.trim() : null;
+          const claspType = newProduct.claspType ? newProduct.claspType.trim() : null;
           const customQrUrl = newProduct.customQrUrl ? newProduct.customQrUrl.trim() : null;
+          const customImageUrl = newProduct.customImageUrl ? newProduct.customImageUrl.trim() : null;
 
           const cartItemId = generateCartItemId({
             productId,
@@ -67,6 +73,7 @@ export const useProductStore = create<State & Actions>()(
             customText,
             customFont,
             customQrUrl,
+            customImageUrl,
           });
 
           // Quy tắc gộp: Chỉ gộp khi trùng productId, variantId VÀ toàn bộ customization
@@ -110,7 +117,10 @@ export const useProductStore = create<State & Actions>()(
               allowPreorder: Boolean(newProduct.allowPreorder),
               customText,
               customFont,
+              customColor,
+              claspType,
               customQrUrl,
+              customImageUrl,
             };
             updatedProducts = [...state.products, newItem];
           }
@@ -204,6 +214,7 @@ export const useProductStore = create<State & Actions>()(
           const newText = customization.customText !== undefined ? customization.customText.trim() : targetItem.customText;
           const newFont = customization.customFont !== undefined ? customization.customFont.trim() : targetItem.customFont;
           const newQr = customization.customQrUrl !== undefined ? customization.customQrUrl.trim() : targetItem.customQrUrl;
+          const newImage = customization.customImageUrl !== undefined ? customization.customImageUrl.trim() : targetItem.customImageUrl;
 
           const newCartItemId = generateCartItemId({
             productId: targetItem.productId,
@@ -211,6 +222,7 @@ export const useProductStore = create<State & Actions>()(
             customText: newText,
             customFont: newFont,
             customQrUrl: newQr,
+            customImageUrl: newImage,
           });
 
           const updatedProducts = state.products.map((item) => {
@@ -222,6 +234,7 @@ export const useProductStore = create<State & Actions>()(
                 customText: newText,
                 customFont: newFont,
                 customQrUrl: newQr,
+                customImageUrl: newImage,
               };
             }
             return item;

@@ -25,9 +25,17 @@ const LoginPage = () => {
 
   useEffect(() => {
     const expired = searchParams.get("expired");
+    const authError = searchParams.get("error");
     if (expired === "true") {
       setError("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
       toast.error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+    } else if (authError) {
+      const msg =
+        authError === "AccessDenied"
+          ? "Bạn đã hủy đăng nhập bằng Google hoặc không được cấp quyền."
+          : "Đăng nhập bằng Google thất bại. Vui lòng kiểm tra cấu hình hoặc thử lại.";
+      setError(msg);
+      toast.error(msg);
     }
 
     if (sessionStatus === "authenticated") {
@@ -132,9 +140,9 @@ const LoginPage = () => {
                 >
                   Mật khẩu <span className="text-rose-500">*</span>
                 </label>
-                <a href="#" className="text-xs text-[#E06D53] hover:underline">
+                <Link href="/forgot-password" className="text-xs text-[#E06D53] hover:underline">
                   Quên mật khẩu?
-                </a>
+                </Link>
               </div>
               <div className="relative">
                 <input

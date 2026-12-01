@@ -27,6 +27,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@azure/identity": "^4.14.1",
+    "@azure/storage-blob": "^12.34.0",
     "@prisma/client": "6.16.3",
     "axios": "^1.12.1",
     "bcryptjs": "^2.4.3",
