@@ -24,7 +24,10 @@ export interface CartItem {
   // Dữ liệu cá nhân hóa (Personalization)
   customText?: string | null;
   customFont?: string | null;
+  customColor?: string | null;
+  claspType?: string | null;
   customQrUrl?: string | null;
+  customImageUrl?: string | null;
 }
 
 export function generateCartItemId(item: {
@@ -33,14 +36,16 @@ export function generateCartItemId(item: {
   customText?: string | null;
   customFont?: string | null;
   customQrUrl?: string | null;
+  customImageUrl?: string | null;
 }): string {
   const pId = item.productId || "";
   const vId = item.variantId || "default";
   const text = (item.customText || "").trim().toLowerCase();
   const font = (item.customFont || "default").trim().toLowerCase();
   const qr = (item.customQrUrl || "").trim().toLowerCase();
+  const img = (item.customImageUrl || "").trim().toLowerCase();
 
-  return `${pId}__${vId}__${text}__${font}__${qr}`;
+  return img ? `${pId}__${vId}__${text}__${font}__${qr}__${img}` : `${pId}__${vId}__${text}__${font}__${qr}`;
 }
 
 /**

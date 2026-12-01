@@ -27,7 +27,12 @@ const getProductBySlug = asyncHandler(async (request, response) => {
           price: "asc",
         },
       },
-      images: true,
+      images: {
+        orderBy: [
+          { sortOrder: "asc" },
+          { imageID: "asc" },
+        ],
+      },
     },
   });
 

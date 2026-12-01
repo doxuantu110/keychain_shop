@@ -5,6 +5,7 @@ const { extractIdempotencyKey, executeWithIdempotency } = require("../utills/ide
 const { checkIsAdmin } = require("../middleware/auth");
 const emailService = require("../services/emailService");
 const sepayService = require("../services/sepayService");
+const { getStorageService, parsePrivateCustomerImageKey } = require("../services/storage");
 
 /**
  * Sinh mã đơn hàng chuẩn định dạng: MK-YYMMDD-XXXX (tránh O, 0, I, 1)
@@ -175,6 +176,51 @@ async function createCustomerOrder(request, response) {
           }
         }
 
+        // Phase 6B: Validate customImageUrl ownership, allowCustomImage flag, and file existence
+        if (item.customImageUrl) {
+          if (product.allowCustomImage !== true) {
+            return {
+              statusCode: 400,
+              body: {
+                error: "Custom image not allowed",
+                details: `Sản phẩm "${product.title}" không hỗ trợ tải ảnh tùy chỉnh`,
+              },
+            };
+          }
+
+          const parsedPrivate = parsePrivateCustomerImageKey(item.customImageUrl);
+          if (!parsedPrivate) {
+            return {
+              statusCode: 400,
+              body: {
+                error: "Invalid custom image reference",
+                details: `Đường dẫn ảnh tùy chỉnh cho sản phẩm "${product.title}" không hợp lệ`,
+              },
+            };
+          }
+
+          if (!hasAdminAuth && (!registeredUser || parsedPrivate.ownerId !== registeredUser.id)) {
+            return {
+              statusCode: 403,
+              body: {
+                error: "Forbidden custom image",
+                details: "Bạn không có quyền sử dụng ảnh tùy chỉnh thuộc tài khoản khác",
+              },
+            };
+          }
+
+          const imageExists = await getStorageService().fileExists(parsedPrivate.key);
+          if (!imageExists) {
+            return {
+              statusCode: 400,
+              body: {
+                error: "Custom image not found",
+                details: `File ảnh tùy chỉnh cho sản phẩm "${product.title}" không tồn tại trong hệ thống lưu trữ`,
+              },
+            };
+          }
+        }
+
         // Audit 4 & 5: Variant validation - ProductVariant là nguồn duy nhất
         let variant = null;
         if (product.variants.length > 0) {
@@ -248,9 +294,16 @@ async function createCustomerOrder(request, response) {
           unitPrice,
           productTitle: product.title,
           sizeLabel: variant ? variant.sizeLabel : null,
+          sku: variant ? variant.sku : null,
+          color: variant ? variant.color : null,
+          material: variant ? variant.material : null,
           customText: item.customText || null,
           customFont: item.customFont || null,
+          customColor: item.customColor || null,
+          claspType: item.claspType || null,
           customQrUrl: item.customQrUrl || null,
+          customImageUrl: item.customImageUrl || null,
+          customizationFee: 0,
           shouldDeductStock,
           snapshotSource,
         });
@@ -299,6 +352,7 @@ async function createCustomerOrder(request, response) {
         const order = await tx.customer_order.create({
           data: {
             orderCode,
+            userId: registeredUser ? registeredUser.id : null,
             name: validatedData.name,
             lastname: validatedData.lastname,
             fullName: validatedData.fullName,
@@ -325,7 +379,7 @@ async function createCustomerOrder(request, response) {
           },
         });
 
-        // d. Lưu các mặt hàng kèm Snapshot giá, tùy biến và nguồn trừ kho (CHECKOUT vs CHECKOUT_PREORDER)
+        // d. Lưu các mặt hàng kèm Snapshot giá, biến thể, tùy biến và nguồn trừ kho (CHECKOUT vs CHECKOUT_PREORDER)
         for (const item of resolvedItems) {
           await tx.customer_order_product.create({
             data: {
@@ -336,9 +390,16 @@ async function createCustomerOrder(request, response) {
               unitPrice: item.unitPrice,
               productTitle: item.productTitle,
               sizeLabel: item.sizeLabel,
+              sku: item.sku,
+              color: item.color,
+              material: item.material,
               customText: item.customText,
               customFont: item.customFont,
+              customColor: item.customColor,
+              claspType: item.claspType,
               customQrUrl: item.customQrUrl,
+              customImageUrl: item.customImageUrl,
+              customizationFee: item.customizationFee,
               isEstimatedSnapshot: false,
               snapshotSource: item.snapshotSource,
             },
@@ -997,6 +1058,71 @@ async function deleteCustomerOrder(request, response) {
   });
 }
 
+/**
+ * GET /api/orders/my-orders
+ * Protected by requireInternalUser.
+ * Trả về danh sách đơn hàng của tài khoản đang đăng nhập (khớp userId hoặc email).
+ */
+async function getMyOrders(request, response) {
+  try {
+    const authUser = request.authenticatedUser;
+    if (!authUser || !authUser.id) {
+      return response.status(401).json({
+        error: "Unauthorized",
+        details: "Vui lòng đăng nhập để xem đơn hàng của bạn.",
+      });
+    }
+
+    const orders = await prisma.customer_order.findMany({
+      where: {
+        OR: [
+          { userId: authUser.id },
+          authUser.email ? { email: authUser.email } : undefined,
+        ].filter(Boolean),
+      },
+      orderBy: {
+        createdAt: "desc",
+      },
+      include: {
+        products: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                title: true,
+                slug: true,
+                mainImage: true,
+              },
+            },
+          },
+        },
+        payments: {
+          select: {
+            id: true,
+            orderId: true,
+            provider: true,
+            txnRef: true,
+            amount: true,
+            status: true,
+            createdAt: true,
+          },
+          orderBy: {
+            createdAt: "desc",
+          },
+        },
+      },
+    });
+
+    return response.status(200).json({ orders });
+  } catch (error) {
+    console.error("Error fetching my orders:", error);
+    return response.status(500).json({
+      error: "Internal server error",
+      details: "Không thể tải danh sách đơn hàng của bạn.",
+    });
+  }
+}
+
 module.exports = {
   createCustomerOrder,
   updateCustomerOrder,
@@ -1004,4 +1130,5 @@ module.exports = {
   getCustomerOrder,
   getAllOrders,
   lookupCustomerOrder,
+  getMyOrders,
 };

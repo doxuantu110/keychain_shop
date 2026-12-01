@@ -1,6 +1,7 @@
 const express = require('express');
 
 const router = express.Router();
+const { authLimiter } = require('../middleware/rateLimiter');
 
 const {
     getUser,
@@ -8,8 +9,13 @@ const {
     updateUser,
     deleteUser,
     getAllUsers, 
-    getUserByEmail
+    getUserByEmail,
+    forgotPassword,
+    resetPassword
   } = require('../controllers/users');
+
+  router.post('/forgot-password', authLimiter, forgotPassword);
+  router.post('/reset-password', authLimiter, resetPassword);
 
   router.route('/')
   .get(getAllUsers)

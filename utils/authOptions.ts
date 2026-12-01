@@ -1,12 +1,11 @@
 import CredentialsProvider from "next-auth/providers/credentials";
+import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
 import prisma from "@/utils/db";
 import { nanoid } from "nanoid";
 
-export const authOptions: any = {
-  // Configure one or more authentication providers
-  providers: [
-    CredentialsProvider({
+const providers: any[] = [
+  CredentialsProvider({
       id: "credentials",
       name: "Credentials",
       credentials: {
@@ -47,7 +46,20 @@ export const authOptions: any = {
         return null;
       },
     }),
-  ],
+];
+
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+  providers.push(
+    GoogleProvider({
+      clientId: process.env.GOOGLE_CLIENT_ID,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    })
+  );
+}
+
+export const authOptions: any = {
+  // Configure one or more authentication providers
+  providers,
   callbacks: {
     async signIn({ user, account }: { user: any; account: any }) {
       if (account?.provider === "credentials") {
@@ -58,11 +70,12 @@ export const authOptions: any = {
       if (account?.provider === "github" || account?.provider === "google") {
         try {
           if (!user?.email) return false;
+          const normalizedEmail = user.email.trim().toLowerCase();
 
           // Check if user exists in database
           const existingUser = await prisma.user.findFirst({
             where: {
-              email: user.email,
+              email: normalizedEmail,
             },
           });
 
@@ -71,7 +84,8 @@ export const authOptions: any = {
             await prisma.user.create({
               data: {
                 id: nanoid(),
-                email: user.email,
+                email: normalizedEmail,
+                name: user.name ? String(user.name).trim().slice(0, 50) : null,
                 role: "user",
                 password: null,
               },
@@ -86,14 +100,34 @@ export const authOptions: any = {
 
       return true;
     },
-    async jwt({ token, user }: any) {
+    async jwt({ token, user, account }: any) {
       if (user) {
-        token.role = user.role;
-        token.id = user.id;
-        token.name = user.name;
-        token.lastname = user.lastname;
-        token.phone = user.phone;
-        token.address = user.address;
+        if (account?.provider === "google" || account?.provider === "github") {
+          const normalizedEmail = user.email?.trim().toLowerCase();
+          const dbUser = normalizedEmail
+            ? await prisma.user.findFirst({ where: { email: normalizedEmail } })
+            : null;
+
+          if (dbUser) {
+            const displayName = dbUser.name
+              ? (dbUser.lastname ? `${dbUser.lastname} ${dbUser.name}`.trim() : dbUser.name)
+              : (dbUser.lastname || user.name || dbUser.email.split("@")[0]);
+
+            token.id = dbUser.id;
+            token.role = dbUser.role || "user";
+            token.name = displayName;
+            token.lastname = dbUser.lastname || null;
+            token.phone = dbUser.phone || null;
+            token.address = dbUser.address || null;
+          }
+        } else {
+          token.role = user.role;
+          token.id = user.id;
+          token.name = user.name;
+          token.lastname = user.lastname;
+          token.phone = user.phone;
+          token.address = user.address;
+        }
         token.iat = Math.floor(Date.now() / 1000); // Issued at time
       }
 

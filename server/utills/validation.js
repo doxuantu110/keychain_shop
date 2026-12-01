@@ -340,6 +340,25 @@ const orderValidation = {
       if (e instanceof ValidationError) throw e;
       throw new ValidationError('Định dạng mã QR URL không hợp lệ (phải bắt đầu bằng http:// hoặc https://)', 'customQrUrl');
     }
+  },
+
+  // Dedicated validator for private customer custom image references (does not loosen validateQrUrl)
+  validatePrivateImageReference: (ref) => {
+    if (!ref || typeof ref !== 'string') return null;
+    const trimmed = ref.trim();
+    if (trimmed.length === 0) return null;
+    if (trimmed.length > 500) {
+      throw new ValidationError('Đường dẫn ảnh tùy chỉnh không được vượt quá 500 ký tự', 'customImageUrl');
+    }
+    const { parsePrivateCustomerImageKey } = require('../services/storage');
+    const parsed = parsePrivateCustomerImageKey(trimmed);
+    if (!parsed) {
+      throw new ValidationError(
+        'Ảnh tùy chỉnh phải là tệp được tải lên hợp lệ qua hệ thống Craft3D',
+        'customImageUrl'
+      );
+    }
+    return parsed.reference;
   }
 };
 
@@ -394,8 +413,17 @@ const validateOrderItems = (items) => {
       customFont: item.customFont && typeof item.customFont === 'string' 
         ? item.customFont.trim().substring(0, 100) 
         : null,
+      customColor: item.customColor && typeof item.customColor === 'string'
+        ? item.customColor.trim().substring(0, 50)
+        : null,
+      claspType: item.claspType && typeof item.claspType === 'string'
+        ? item.claspType.trim().substring(0, 50)
+        : null,
       customQrUrl: item.customQrUrl 
         ? orderValidation.validateQrUrl(item.customQrUrl) 
+        : null,
+      customImageUrl: item.customImageUrl && typeof item.customImageUrl === 'string'
+        ? orderValidation.validatePrivateImageReference(item.customImageUrl)
         : null,
     };
   });

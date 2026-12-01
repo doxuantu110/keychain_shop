@@ -176,7 +176,10 @@ export default function CheckoutPage() {
           quantity: item.amount,
           customText: item.customText || null,
           customFont: item.customFont || null,
+          customColor: item.customColor || null,
+          claspType: item.claspType || null,
           customQrUrl: item.customQrUrl || null,
+          customImageUrl: item.customImageUrl || null,
         })),
       };
 

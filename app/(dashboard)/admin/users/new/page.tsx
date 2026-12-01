@@ -1,138 +1,137 @@
 "use client";
 import { DashboardSidebar } from "@/components";
+import apiClient from "@/lib/api";
 import { isValidEmailAddressFormat } from "@/lib/utils";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { sanitizeFormData } from "@/lib/form-sanitize";
+import { FaArrowLeft, FaPlus } from "react-icons/fa6";
 
 const DashboardCreateNewUser = () => {
-  const [userInput, setUserInput] = useState<{
-    email: string;
-    password: string;
-    role: string;
-  }>({
+  const router = useRouter();
+  const [userInput, setUserInput] = useState({
     email: "",
     password: "",
     role: "user",
   });
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const addNewUser = async () => {
-    if (userInput.email === "" || userInput.password === "") {
-      toast.error("You must enter all input values to add a user");
+  const addNewUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanEmail = userInput.email.trim().toLowerCase();
+
+    if (!cleanEmail || !userInput.password) {
+      toast.error("Vui lòng nhập đầy đủ Email và Mật khẩu");
       return;
     }
 
-    // Sanitize form data before sending to API
-    const sanitizedUserInput = sanitizeFormData(userInput);
+    if (!isValidEmailAddressFormat(cleanEmail)) {
+      toast.error("Địa chỉ email không hợp lệ");
+      return;
+    }
 
-    if (
-      userInput.email.length > 3 &&
-      userInput.role.length > 0 &&
-      userInput.password.length > 0
-    ) {
-      if (!isValidEmailAddressFormat(userInput.email)) {
-        toast.error("You entered invalid email address format");
-        return;
-      }
+    if (userInput.password.length < 8) {
+      toast.error("Mật khẩu phải có ít nhất 8 ký tự");
+      return;
+    }
 
-      if (userInput.password.length > 7) {
-        const requestOptions: RequestInit = {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(sanitizedUserInput),
-        };
-        fetch(`/api/users`, requestOptions)
-          .then((response: Response) => {
-            if (response.status === 201) {
-              return response.json();
-            } else {
-              throw Error("Error while creating user");
-            }
-          })
-          .then((_data: unknown) => {
-            toast.success("User added successfully");
-            setUserInput({
-              email: "",
-              password: "",
-              role: "user",
-            });
-          })
-          .catch((_error: unknown) => {
-            toast.error("Error while creating user");
-          });
+    setIsSubmitting(true);
+    try {
+      const res = await apiClient.post("/api/users", {
+        email: cleanEmail,
+        password: userInput.password,
+        role: userInput.role,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 201) {
+        toast.success("Đã tạo tài khoản người dùng thành công!");
+        router.push("/admin/users");
       } else {
-        toast.error("Password must be longer than 7 characters");
+        toast.error(data.error || data.details || "Không thể tạo người dùng");
       }
-    } else {
-      toast.error("You must enter all input values to add a user");
+    } catch {
+      toast.error("Lỗi kết nối máy chủ khi tạo người dùng");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="bg-white flex justify-start max-w-screen-2xl mx-auto xl:h-full max-xl:flex-col max-xl:gap-y-5">
+    <div className="bg-[#FAF9F6] min-h-screen flex flex-col xl:flex-row">
       <DashboardSidebar />
-      <div className="flex flex-col gap-y-7 xl:pl-5 max-xl:px-5 w-full">
-        <h1 className="text-3xl font-semibold">Add new user</h1>
+      <main className="flex-1 p-6 sm:p-10 max-w-2xl space-y-6">
         <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Email:</span>
-            </div>
+          <Link
+            href="/admin/users"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-[#E06D53] mb-2"
+          >
+            <FaArrowLeft /> Quay lại danh sách người dùng
+          </Link>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1E2229]">
+            Thêm Người Dùng Mới
+          </h1>
+        </div>
+
+        <form
+          onSubmit={addNewUser}
+          className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-5"
+        >
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Địa chỉ Email <span className="text-rose-500">*</span>
+            </label>
             <input
               type="email"
-              className="input input-bordered w-full max-w-xs"
+              required
+              placeholder="VD: staff@craft3d.vn"
+              className="input input-bordered w-full bg-[#FAF9F6]"
               value={userInput.email}
-              onChange={(e) =>
-                setUserInput({ ...userInput, email: e.target.value })
-              }
+              onChange={(e) => setUserInput({ ...userInput, email: e.target.value })}
             />
-          </label>
-        </div>
+          </div>
 
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Password:</span>
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Mật khẩu (tối thiểu 8 ký tự) <span className="text-rose-500">*</span>
+            </label>
             <input
               type="password"
-              className="input input-bordered w-full max-w-xs"
+              required
+              placeholder="Nhập mật khẩu"
+              className="input input-bordered w-full bg-[#FAF9F6]"
               value={userInput.password}
-              onChange={(e) =>
-                setUserInput({ ...userInput, password: e.target.value })
-              }
+              onChange={(e) => setUserInput({ ...userInput, password: e.target.value })}
             />
-          </label>
-        </div>
+          </div>
 
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">User role: </span>
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Vai trò tài khoản
+            </label>
             <select
-              className="select select-bordered"
-              defaultValue={userInput.role}
-              onChange={(e) =>
-                setUserInput({ ...userInput, role: e.target.value })
-              }
+              className="select select-bordered w-full bg-[#FAF9F6]"
+              value={userInput.role}
+              onChange={(e) => setUserInput({ ...userInput, role: e.target.value })}
             >
-              <option value="admin">admin</option>
-              <option value="user">user</option>
+              <option value="user">Khách hàng (user)</option>
+              <option value="admin">Quản trị viên (admin)</option>
             </select>
-          </label>
-        </div>
+          </div>
 
-        <div className="flex gap-x-2">
-          <button
-            type="button"
-            className="uppercase bg-blue-500 px-10 py-5 text-lg border border-black border-gray-300 font-bold text-white shadow-sm hover:bg-blue-600 hover:text-white focus:outline-none focus:ring-2"
-            onClick={addNewUser}
-          >
-            Create user
-          </button>
-        </div>
-      </div>
+          <div className="pt-2 flex justify-end">
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#1E2229] hover:bg-[#E06D53] text-white text-xs sm:text-sm font-bold transition-colors disabled:opacity-50"
+            >
+              <FaPlus className="text-xs" />
+              <span>{isSubmitting ? "Đang tạo..." : "Tạo người dùng"}</span>
+            </button>
+          </div>
+        </form>
+      </main>
     </div>
   );
 };

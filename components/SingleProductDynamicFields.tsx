@@ -1,27 +1,53 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useProductStore } from "@/app/_zustand/store";
+import apiClient from "@/lib/api";
+import Link from "next/link";
 import toast from "react-hot-toast";
-import { Product, ProductVariant } from "@/types/product";
+import { CustomFontOption, Product, ProductVariant } from "@/types/product";
 import { formatVND } from "@/types/cart";
-import { FaCheck, FaClock, FaXmark, FaPlus, FaMinus, FaWandMagicSparkles, FaQrcode } from "react-icons/fa6";
+import {
+  FaCheck,
+  FaClock,
+  FaXmark,
+  FaPlus,
+  FaMinus,
+  FaWandMagicSparkles,
+  FaQrcode,
+  FaImage,
+} from "react-icons/fa6";
 
-const FONT_OPTIONS = [
-  { id: "Playfair Display", name: "Thư pháp / Serif Cổ điển (Playfair)", cssClass: "font-serif" },
-  { id: "Inter", name: "Hiện đại / Rõ nét (Inter)", cssClass: "font-sans" },
-  { id: "Montserrat", name: "Tối giản / Trẻ trung (Montserrat)", cssClass: "font-sans tracking-wide" },
-  { id: "Oswald", name: "In hoa / Nam tính (Oswald)", cssClass: "font-mono uppercase" },
-  { id: "Dancing Script", name: "Chữ viết tay mềm mại (Dancing Script)", cssClass: "italic font-serif" },
+const DEFAULT_FONT_OPTIONS: Array<CustomFontOption & { cssClass: string }> = [
+  { id: "Playfair Display", name: "Thư pháp / Serif Cổ điển (Playfair)", enabled: true, cssClass: "font-serif" },
+  { id: "Inter", name: "Hiện đại / Rõ nét (Inter)", enabled: true, cssClass: "font-sans" },
+  { id: "Montserrat", name: "Tối giản / Trẻ trung (Montserrat)", enabled: true, cssClass: "font-sans tracking-wide" },
+  { id: "Oswald", name: "In hoa / Nam tính (Oswald)", enabled: true, cssClass: "font-mono uppercase" },
+  { id: "Dancing Script", name: "Chữ viết tay mềm mại (Dancing Script)", enabled: true, cssClass: "italic font-serif" },
 ];
+
+function getFontCssClass(fontNameOrId: string): string {
+  const lower = fontNameOrId.toLowerCase();
+  if (lower.includes("playfair")) return "font-serif";
+  if (lower.includes("dancing")) return "italic font-serif";
+  if (lower.includes("oswald")) return "font-mono uppercase";
+  if (lower.includes("montserrat")) return "font-sans tracking-wide";
+  return "font-sans";
+}
 
 interface Props {
   product: Product;
+  selectedVariant?: ProductVariant | null;
+  onVariantChange?: (variant: ProductVariant | null) => void;
 }
 
-const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
+const SingleProductDynamicFields: React.FC<Props> = ({
+  product,
+  selectedVariant: controlledVariant,
+  onVariantChange,
+}) => {
   const router = useRouter();
   const { status: sessionStatus } = useSession();
   const { addToCart, calculateTotals } = useProductStore();
@@ -30,23 +56,99 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
     return (product.variants || []).filter((v) => v.isActive);
   }, [product.variants]);
 
-  const initialVariant = useMemo(() => {
-    if (activeVariants.length === 0) return null;
-    const inStockVar = activeVariants.find((v) => v.stock > 0 || v.allowPreorder);
-    return inStockVar || activeVariants[0];
-  }, [activeVariants]);
+  const [internalVariant, setInternalVariant] = useState<ProductVariant | null>(null);
+  const isControlled = onVariantChange !== undefined;
+  const selectedVariant = isControlled ? (controlledVariant ?? null) : internalVariant;
 
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(initialVariant);
+  const setSelectedVariant = useCallback(
+    (variant: ProductVariant | null) => {
+      if (isControlled && onVariantChange) {
+        onVariantChange(variant);
+      } else {
+        setInternalVariant(variant);
+      }
+    },
+    [isControlled, onVariantChange]
+  );
+
+  // Reset invalid variant selection if activeVariants changes
+  useEffect(() => {
+    if (selectedVariant && !activeVariants.some((v) => v.id === selectedVariant.id)) {
+      setSelectedVariant(null);
+    }
+  }, [activeVariants, selectedVariant, setSelectedVariant]);
+
+  const allowCustomQr = product.allowCustomQr !== false; // default true for legacy products
+  const allowCustomImage = product.allowCustomImage === true; // default false
+  const estimatedDays =
+    typeof product.estimatedDays === "number" &&
+    Number.isInteger(product.estimatedDays) &&
+    product.estimatedDays >= 1
+      ? product.estimatedDays
+      : 2;
+
+  const availableFonts = useMemo(() => {
+    if (Array.isArray(product.customFontOptions)) {
+      return product.customFontOptions
+        .filter((f) => f && f.enabled === true)
+        .map((f) => ({
+          ...f,
+          cssClass: getFontCssClass(f.name || f.id),
+        }));
+    }
+    return DEFAULT_FONT_OPTIONS;
+  }, [product.customFontOptions]);
+
   const [quantityCount, setQuantityCount] = useState<number>(1);
   const [customText, setCustomText] = useState<string>("");
-  const [customFont, setCustomFont] = useState<string>("Playfair Display");
+  const [customFont, setCustomFont] = useState<string>(availableFonts[0]?.id || "");
   const [customQrUrl, setCustomQrUrl] = useState<string>("");
   const [showQrInput, setShowQrInput] = useState<boolean>(false);
+  const [customImageUrl, setCustomImageUrl] = useState<string>("");
+  const [isUploadingCustomImage, setIsUploadingCustomImage] = useState<boolean>(false);
+
+  const handleCustomerImageUpload = async (file: File) => {
+    if (sessionStatus !== "authenticated") {
+      toast.error("Vui lòng đăng nhập để tải ảnh tùy chỉnh riêng tư");
+      return;
+    }
+    const formData = new FormData();
+    formData.append("uploadedFile", file);
+    formData.append("productId", product.id);
+    setIsUploadingCustomImage(true);
+    try {
+      const res = await apiClient.uploadFormData<{ reference?: string; key?: string }>(
+        "/api/customer-images",
+        formData
+      );
+      const ref = res.reference || (res.key ? `/api/customer-images?key=${encodeURIComponent(res.key)}` : "");
+      if (!ref) {
+        throw new Error("Không nhận được mã tham chiếu ảnh từ máy chủ");
+      }
+      setCustomImageUrl(ref);
+      toast.success("Đã tải ảnh tùy chỉnh riêng tư thành công");
+    } catch (err: any) {
+      toast.error(err?.message || "Tải ảnh tùy chỉnh thất bại");
+    } finally {
+      setIsUploadingCustomImage(false);
+    }
+  };
+
+  useEffect(() => {
+    if (availableFonts.length === 0) {
+      setCustomFont("");
+    } else if (!availableFonts.some((f) => f.id === customFont)) {
+      setCustomFont(availableFonts[0].id);
+    }
+  }, [availableFonts, customFont]);
 
   const isAvailable = useMemo(() => {
+    if (activeVariants.length > 0 && !selectedVariant) {
+      return activeVariants.some((v) => v.allowPreorder || v.stock > 0) || Boolean(product.inStock);
+    }
     if (!selectedVariant) return Boolean(product.inStock);
     return selectedVariant.allowPreorder || selectedVariant.stock > 0;
-  }, [selectedVariant, product.inStock]);
+  }, [activeVariants, selectedVariant, product.inStock]);
 
   const isPreorder = useMemo(() => {
     if (!selectedVariant) return false;
@@ -54,14 +156,14 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
   }, [selectedVariant]);
 
   const currentPrice = selectedVariant ? selectedVariant.price : product.price;
-  const currentStock = selectedVariant ? selectedVariant.stock : (product.inStock ? 99 : 0);
+  const currentStock = selectedVariant ? selectedVariant.stock : product.inStock ? 99 : 0;
 
   const maxLen = product.maxCustomTextLength || 30;
   const isTextTooLong = customText.trim().length > maxLen;
 
   const handleQuantityChange = (type: "plus" | "minus") => {
     if (type === "plus") {
-      if (!selectedVariant?.allowPreorder && quantityCount >= currentStock) {
+      if (selectedVariant && !selectedVariant.allowPreorder && quantityCount >= currentStock) {
         toast.error(`Kho chỉ còn ${currentStock} sản phẩm`);
         return;
       }
@@ -72,6 +174,17 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
   };
 
   const handleAddToCart = (isBuyNow: boolean = false) => {
+    if (activeVariants.length > 0 && !selectedVariant) {
+      toast.error("Vui lòng chọn kích thước / phiên bản trước khi đặt hàng");
+      return;
+    }
+
+    if (selectedVariant && !activeVariants.some((v) => v.id === selectedVariant.id)) {
+      toast.error("Biến thể đã chọn không còn hợp lệ");
+      setSelectedVariant(null);
+      return;
+    }
+
     if (!isAvailable) {
       toast.error("Biến thể này hiện đã hết hàng");
       return;
@@ -81,6 +194,12 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
       toast.error(`Nội dung khắc không được vượt quá ${maxLen} ký tự`);
       return;
     }
+
+    const allowedFontIds = availableFonts.map((f) => f.id);
+    const validFont =
+      product.isCustomizable && customText.trim() && allowedFontIds.includes(customFont)
+        ? customFont
+        : null;
 
     addToCart({
       productId: product.id,
@@ -96,8 +215,13 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
       stock: currentStock,
       allowPreorder: selectedVariant ? selectedVariant.allowPreorder : false,
       customText: product.isCustomizable && customText.trim() ? customText.trim() : null,
-      customFont: product.isCustomizable && customText.trim() ? customFont : null,
-      customQrUrl: product.isCustomizable && customQrUrl.trim() ? customQrUrl.trim() : null,
+      customFont: validFont,
+      customQrUrl:
+        product.isCustomizable && allowCustomQr && customQrUrl.trim() ? customQrUrl.trim() : null,
+      customImageUrl:
+        product.isCustomizable && allowCustomImage && customImageUrl.trim()
+          ? customImageUrl.trim()
+          : null,
     });
 
     calculateTotals();
@@ -114,14 +238,14 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
     }
   };
 
-  const selectedFontObj = FONT_OPTIONS.find((f) => f.id === customFont) || FONT_OPTIONS[0];
+  const selectedFontObj = availableFonts.find((f) => f.id === customFont) || availableFonts[0];
 
   return (
     <div className="flex flex-col gap-y-6">
       {/* 1. HIỂN THỊ GIÁ BÁN THỰC TẾ & TỒN KHO CỦA BIẾN THỂ */}
       <div className="flex flex-wrap items-baseline gap-x-4 border-b border-gray-200/80 pb-4">
         <span className="text-3xl font-extrabold text-[#1E2229]">
-          {formatVND(currentPrice)}
+          {activeVariants.length > 0 && !selectedVariant ? `Từ ${formatVND(currentPrice)}` : formatVND(currentPrice)}
         </span>
         {activeVariants.length > 0 && selectedVariant && (
           <span className="text-xs sm:text-sm text-gray-500 font-medium">
@@ -130,22 +254,32 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
         )}
       </div>
 
-      {/* Trạng thái kho hàng */}
-      <div className="text-xs sm:text-sm flex items-center gap-x-2">
-        <span className="font-semibold text-gray-700">Tình trạng:</span>
-        {isPreorder ? (
-          <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-            <FaClock className="text-amber-600 text-xs" /> Nhận chế tác theo đơn (Đặt trước)
-          </span>
-        ) : isAvailable ? (
-          <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <FaCheck className="text-emerald-600 text-xs" /> Sẵn sàng giao (Kho: {currentStock})
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-            <FaXmark className="text-rose-600 text-xs" /> Tạm hết hàng
-          </span>
-        )}
+      {/* Trạng thái kho hàng & Thời gian sản xuất */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+        <div className="flex items-center gap-x-2">
+          <span className="font-semibold text-gray-700">Tình trạng:</span>
+          {activeVariants.length > 0 && !selectedVariant ? (
+            <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200">
+              Vui lòng chọn kích thước / phiên bản
+            </span>
+          ) : isPreorder ? (
+            <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+              <FaClock className="text-amber-600 text-xs" /> Nhận chế tác theo đơn (Đặt trước)
+            </span>
+          ) : isAvailable ? (
+            <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <FaCheck className="text-emerald-600 text-xs" /> Sẵn sàng giao (Kho: {currentStock})
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-x-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
+              <FaXmark className="text-rose-600 text-xs" /> Tạm hết hàng
+            </span>
+          )}
+        </div>
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-600 bg-[#FAF9F6] px-2.5 py-1 rounded-lg border border-gray-200">
+          <FaClock className="text-[#E06D53]" />
+          Dự kiến chế tác: <strong>{estimatedDays} ngày</strong>
+        </span>
       </div>
 
       {/* 2. CHỌN BIẾN THỂ / KÍCH THƯỚC */}
@@ -164,17 +298,21 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
                   key={variant.id}
                   type="button"
                   onClick={() => {
-                    setSelectedVariant(variant);
+                    setSelectedVariant(isSelected ? null : variant);
                     setQuantityCount(1);
                   }}
-                  className={`relative flex flex-col p-3 rounded-xl border text-left transition-all ${isSelected
+                  className={`relative flex flex-col p-3 rounded-xl border text-left transition-all ${
+                    isSelected
                       ? "border-[#E06D53] bg-[#FDF2EE] ring-2 ring-[#E06D53]/40 shadow-sm"
                       : "border-gray-200 hover:border-gray-300 bg-white"
-                    } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
+                  } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
                 >
-                  <span className="font-bold text-sm text-[#1E2229]">
-                    {variant.sizeLabel}
-                  </span>
+                  <span className="font-bold text-sm text-[#1E2229]">{variant.sizeLabel}</span>
+                  {(variant.color || variant.material) && (
+                    <span className="text-[11px] text-gray-500 truncate">
+                      {[variant.color, variant.material].filter(Boolean).join(" • ")}
+                    </span>
+                  )}
                   <span className="text-xs text-[#E06D53] font-extrabold mt-1">
                     {formatVND(variant.price)}
                   </span>
@@ -192,20 +330,19 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
         </div>
       )}
 
-      {/* 3. TÙY BIẾN KHẮC TÊN & FONT CHỮ (PERSONALIZATION) */}
+      {/* 3. TÙY BIẾN KHẮC TÊN & FONT CHỮ */}
       {product.isCustomizable && (
         <div className="p-5 rounded-2xl border border-[#E7E5E4] bg-[#FAF9F6] flex flex-col gap-y-4 shadow-sm">
           <div className="flex items-center justify-between">
             <h3 className="font-bold text-[#1E2229] flex items-center gap-x-2 text-sm">
               <FaWandMagicSparkles className="text-[#E06D53]" />
-              Tùy biến nội dung khắc tên & font chữ
+              Tùy biến nội dung khắc tên &amp; font chữ
             </h3>
             <span className="text-[11px] font-semibold text-[#E06D53] bg-[#FDF2EE] px-2.5 py-0.5 rounded-full border border-[#E06D53]/20">
               Miễn phí khắc
             </span>
           </div>
 
-          {/* Ô nhập chữ khắc */}
           <div>
             <div className="flex justify-between text-xs text-gray-600 mb-1.5 font-medium">
               <span>Nội dung khắc (tên, chữ ký, thông điệp):</span>
@@ -219,10 +356,11 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
               onChange={(e) => setCustomText(e.target.value)}
               placeholder="VD: HUY & LAN, ANH TUẤN..."
               maxLength={maxLen + 5}
-              className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all ${isTextTooLong
+              className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all ${
+                isTextTooLong
                   ? "border-rose-500 focus:ring-rose-500/20"
                   : "border-gray-200 focus:border-[#E06D53] focus:ring-[#E06D53]/20"
-                }`}
+              }`}
             />
             {isTextTooLong && (
               <p className="text-xs text-rose-600 mt-1">
@@ -236,46 +374,123 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
             <label className="block text-xs font-semibold text-gray-700 mb-1.5">
               Kiểu font chữ khắc:
             </label>
-            <select
-              value={customFont}
-              onChange={(e) => setCustomFont(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-[#E06D53] focus:ring-2 focus:ring-[#E06D53]/20 transition-all cursor-pointer"
-            >
-              {FONT_OPTIONS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* QR Code link tùy chọn */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowQrInput(!showQrInput)}
-              className="text-xs text-[#E06D53] font-medium hover:underline flex items-center gap-x-1.5"
-            >
-              <FaQrcode />
-              <span>{showQrInput ? "Ẩn tùy chọn khắc mã QR" : "+ Khắc kèm mã QR (Trang cá nhân, Zalo, link quà tặng...)"}</span>
-            </button>
-            {showQrInput && (
-              <div className="mt-2.5">
-                <input
-                  type="url"
-                  value={customQrUrl}
-                  onChange={(e) => setCustomQrUrl(e.target.value)}
-                  placeholder="https://facebook.com/your-profile hoặc link bất kỳ..."
-                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-[#E06D53] focus:ring-2 focus:ring-[#E06D53]/20 transition-all"
-                />
-                <span className="text-[11px] text-gray-500 mt-1 block">
-                  Hệ thống sẽ khắc mã QR dẫn tới link này trên mặt sau móc khóa.
-                </span>
-              </div>
+            {availableFonts.length > 0 ? (
+              <select
+                value={customFont}
+                onChange={(e) => setCustomFont(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-[#E06D53] focus:ring-2 focus:ring-[#E06D53]/20 transition-all cursor-pointer"
+              >
+                {availableFonts.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                Sản phẩm này hiện chưa bật font chữ tùy chỉnh.
+              </p>
             )}
           </div>
 
-          {/* MÔ PHỎNG XEM TRƯỚC (LIVE PREVIEW MOCKUP) */}
+          {/* QR Code link tùy chọn */}
+          {allowCustomQr && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowQrInput(!showQrInput)}
+                className="text-xs text-[#E06D53] font-medium hover:underline flex items-center gap-x-1.5"
+              >
+                <FaQrcode />
+                <span>
+                  {showQrInput
+                    ? "Ẩn tùy chọn khắc mã QR"
+                    : "+ Khắc kèm mã QR (Trang cá nhân, Zalo, link quà tặng...)"}
+                </span>
+              </button>
+              {showQrInput && (
+                <div className="mt-2.5">
+                  <input
+                    type="url"
+                    value={customQrUrl}
+                    onChange={(e) => setCustomQrUrl(e.target.value)}
+                    placeholder="https://facebook.com/your-profile hoặc link bất kỳ..."
+                    className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-[#E06D53] focus:ring-2 focus:ring-[#E06D53]/20 transition-all"
+                  />
+                  <span className="text-[11px] text-gray-500 mt-1 block">
+                    Hệ thống sẽ khắc mã QR dẫn tới link này trên mặt sau móc khóa.
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Ảnh tùy chỉnh của khách hàng (chỉ hiện khi allowCustomImage === true) */}
+          {allowCustomImage && (
+            <div className="p-3.5 rounded-xl bg-white border border-gray-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1E2229]">
+                  <FaImage className="text-[#E06D53]" />
+                  <span>Ảnh in cá nhân hóa riêng tư (tối đa 5MB, JPEG/PNG/WebP)</span>
+                </div>
+                {customImageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomImageUrl("")}
+                    className="text-[11px] text-rose-600 hover:underline font-medium"
+                  >
+                    Bỏ chọn ảnh
+                  </button>
+                )}
+              </div>
+
+              {sessionStatus !== "authenticated" ? (
+                <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                  <span>Vui lòng đăng nhập để tải ảnh riêng tư lên hệ thống.</span>
+                  <Link
+                    href={`/login?returnUrl=${encodeURIComponent(`/product/${product.slug}`)}`}
+                    className="font-bold text-[#E06D53] hover:underline whitespace-nowrap"
+                  >
+                    Đăng nhập
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                    disabled={isUploadingCustomImage}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) handleCustomerImageUpload(file);
+                    }}
+                    className="file-input file-input-bordered file-input-xs w-full bg-[#FAF9F6]"
+                  />
+                  {isUploadingCustomImage && (
+                    <p className="text-[11px] text-blue-600 font-medium">Đang tải ảnh lên kho lưu trữ riêng tư...</p>
+                  )}
+                  {customImageUrl && (
+                    <div className="flex items-center gap-3 p-2 rounded-lg bg-[#FAF9F6] border border-gray-200">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={customImageUrl}
+                        alt="Ảnh tùy chỉnh của bạn"
+                        className="w-14 h-14 object-cover rounded border bg-white"
+                      />
+                      <span className="text-[11px] text-emerald-700 font-medium">
+                        Đã đính kèm ảnh riêng tư vào cấu hình sản phẩm
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="text-[11px] text-gray-500">
+                * Ảnh được lưu trữ riêng tư theo tài khoản của bạn, chỉ bạn và xưởng gia công mới có quyền xem.
+              </p>
+            </div>
+          )}
+
+          {/* MÔ PHỎNG XEM TRƯỚC */}
           <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
               Xem trước mô phỏng nội dung khắc:
@@ -283,11 +498,11 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
             <div className="h-20 bg-[#FAF9F6] rounded-xl border border-dashed border-gray-300 flex items-center justify-center p-3 relative overflow-hidden">
               {customText.trim() ? (
                 <div className="text-center">
-                  <p className={`text-xl sm:text-2xl font-bold text-[#1E2229] ${selectedFontObj.cssClass} transition-all`}>
+                  <p className={`text-xl sm:text-2xl font-bold text-[#1E2229] ${selectedFontObj?.cssClass || "font-sans"} transition-all`}>
                     {customText}
                   </p>
                   <span className="text-[10px] text-gray-400 mt-0.5 block font-sans">
-                    Font: {selectedFontObj.id}
+                    Font: {selectedFontObj?.name || customFont || "Mặc định"}
                   </span>
                 </div>
               ) : (
@@ -295,7 +510,7 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
                   (Nhập nội dung ở trên để xem trước font chữ mô phỏng)
                 </span>
               )}
-              {customQrUrl.trim() && (
+              {allowCustomQr && customQrUrl.trim() && (
                 <div className="absolute right-3 top-3 bottom-3 flex items-center justify-center bg-white px-2.5 rounded-lg border border-gray-200 shadow-xs">
                   <FaQrcode className="text-xl text-[#1E2229]" />
                 </div>
@@ -305,51 +520,58 @@ const SingleProductDynamicFields: React.FC<Props> = ({ product }) => {
         </div>
       )}
 
-      {/* 4. BỘ CHỌN SỐ LƯỢNG (QUANTITY SELECTOR) */}
+      {/* 4. BỘ CHỌN SỐ LƯỢNG */}
       <div className="flex items-center gap-x-4">
         <span className="text-xs sm:text-sm font-bold text-[#1E2229]">Số lượng:</span>
-        <div className="flex items-center border border-gray-200 rounded-xl overflow-hidden bg-white shadow-xs">
+        <div className="flex items-center border border-gray-300 rounded-xl overflow-hidden bg-white shadow-xs">
           <button
             type="button"
             onClick={() => handleQuantityChange("minus")}
-            disabled={quantityCount <= 1}
-            className="w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-30 transition-colors"
-            aria-label="Giảm"
+            className="px-3.5 py-2.5 hover:bg-gray-100 text-gray-600 transition-colors cursor-pointer"
+            aria-label="Giảm số lượng"
           >
             <FaMinus className="text-xs" />
           </button>
-          <span className="w-12 text-center font-extrabold text-sm text-[#1E2229] select-none">
+          <span className="px-4 py-2 font-bold text-sm text-[#1E2229] min-w-[44px] text-center">
             {quantityCount}
           </span>
           <button
             type="button"
             onClick={() => handleQuantityChange("plus")}
-            disabled={!selectedVariant?.allowPreorder && quantityCount >= currentStock}
-            className="w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-30 transition-colors"
-            aria-label="Tăng"
+            className="px-3.5 py-2.5 hover:bg-gray-100 text-gray-600 transition-colors cursor-pointer"
+            aria-label="Tăng số lượng"
           >
             <FaPlus className="text-xs" />
           </button>
         </div>
       </div>
 
-      {/* 5. CÁC NÚT HÀNH ĐỘNG: THÊM GIỎ & MUA NGAY (COD) */}
+      {/* 5. CÁC NÚT HÀNH ĐỘNG */}
       <div className="flex flex-col sm:flex-row gap-3 pt-2">
         <button
           type="button"
           onClick={() => handleAddToCart(false)}
-          disabled={!isAvailable || isTextTooLong}
-          className="flex-1 py-3.5 px-5 rounded-xl font-bold text-xs sm:text-sm border-2 border-[#1E2229] text-[#1E2229] hover:bg-[#1E2229] hover:text-white disabled:opacity-40 disabled:pointer-events-none transition-all shadow-sm"
+          disabled={!isAvailable}
+          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center border-2 transition-all shadow-sm cursor-pointer ${
+            isAvailable
+              ? "border-[#1E2229] text-[#1E2229] hover:bg-[#1E2229] hover:text-white"
+              : "border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50"
+          }`}
         >
           Thêm vào giỏ hàng
         </button>
+
         <button
           type="button"
           onClick={() => handleAddToCart(true)}
-          disabled={!isAvailable || isTextTooLong}
-          className="flex-1 py-3.5 px-5 rounded-xl font-bold text-xs sm:text-sm bg-[#E06D53] text-white hover:bg-[#C85A42] disabled:opacity-40 disabled:pointer-events-none transition-all shadow-md"
+          disabled={!isAvailable}
+          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center text-white transition-all shadow-md cursor-pointer ${
+            isAvailable
+              ? "bg-[#E06D53] hover:bg-[#C85A42] hover:translate-y-[-1px]"
+              : "bg-gray-300 cursor-not-allowed"
+          }`}
         >
-          Mua ngay (COD)
+          {isPreorder ? "Đặt trước ngay" : "Mua ngay"}
         </button>
       </div>
     </div>

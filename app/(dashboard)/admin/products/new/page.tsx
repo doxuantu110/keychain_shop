@@ -1,322 +1,443 @@
 "use client";
 import { DashboardSidebar } from "@/components";
+import AdminProductCustomizationFields, {
+  ProductCustomizationConfig,
+  validateCustomizationConfig,
+} from "@/components/AdminProductCustomizationFields";
 import apiClient from "@/lib/api";
 import { convertCategoryNameToURLFriendly as convertSlugToURLFriendly } from "@/utils/categoryFormating";
 import { sanitizeFormData } from "@/lib/form-sanitize";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { FaArrowLeft, FaPlus } from "react-icons/fa6";
 
 const AddNewProduct = () => {
-  const [product, setProduct] = useState<{
-    merchantId?: string;
-    title: string;
-    price: number;
-    manufacturer: string;
-    inStock: number;
-    mainImage: string;
-    description: string;
-    slug: string;
-    categoryId: string;
-  }>({
+  const router = useRouter();
+  const [product, setProduct] = useState({
     merchantId: "",
     title: "",
     price: 0,
-    manufacturer: "",
+    manufacturer: "Craft3D Studio",
     inStock: 1,
+    isActive: true,
+    isCustomizable: true,
+    maxCustomTextLength: 30,
+    arEnabled: false,
+    glbUrl: "",
+    usdzUrl: "",
+    shopeeUrl: "",
+    tiktokUrl: "",
     mainImage: "",
     description: "",
     slug: "",
     categoryId: "",
   });
+
+  const [customization, setCustomization] = useState<ProductCustomizationConfig>({
+    allowCustomQr: true,
+    allowCustomImage: false,
+    estimatedDays: 2,
+    customFontOptions: null,
+  });
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [merchants, setMerchants] = useState<Merchant[]>([]);
+  const [isUploadingMain, setIsUploadingMain] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
   const addProduct = async () => {
     if (
       !product.merchantId ||
-      product.title === "" ||
-      product.manufacturer === "" ||
-      product.description == "" ||
-      product.slug === ""
+      !product.categoryId ||
+      product.title.trim() === "" ||
+      product.description.trim() === "" ||
+      product.slug.trim() === ""
     ) {
-      toast.error("Please enter values in input fields");
+      toast.error("Vui lòng nhập đầy đủ Tên sản phẩm, Slug, Danh mục, Xưởng và Mô tả");
       return;
     }
 
+    const customError = validateCustomizationConfig(customization);
+    if (customError) {
+      toast.error(customError);
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      // Sanitize form data before sending to API
-      const sanitizedProduct = sanitizeFormData(product);
+      const sanitizedBase = sanitizeFormData(product);
+      const payload = {
+        ...sanitizedBase,
+        isActive: product.isActive,
+        isCustomizable: product.isCustomizable,
+        maxCustomTextLength: product.maxCustomTextLength,
+        arEnabled: product.arEnabled,
+        glbUrl: product.glbUrl.trim() || null,
+        usdzUrl: product.usdzUrl.trim() || null,
+        shopeeUrl: product.shopeeUrl.trim() || null,
+        tiktokUrl: product.tiktokUrl.trim() || null,
+        allowCustomQr: customization.allowCustomQr,
+        allowCustomImage: customization.allowCustomImage,
+        estimatedDays: customization.estimatedDays,
+        customFontOptions: customization.customFontOptions,
+      };
 
-      console.log("Sending product data:", sanitizedProduct);
-
-      // Correct usage of apiClient.post
-      const response = await apiClient.post(`/api/products`, sanitizedProduct);
+      const response = await apiClient.post(`/api/products`, payload);
 
       if (response.status === 201) {
-        const data = await response.json();
-        console.log("Product created successfully:", data);
-        toast.success("Product added successfully");
-        setProduct({
-          merchantId: "",
-          title: "",
-          price: 0,
-          manufacturer: "",
-          inStock: 1,
-          mainImage: "",
-          description: "",
-          slug: "",
-          categoryId: categories[0]?.id || "",
-        });
+        const created = await response.json();
+        toast.success("Đã tạo sản phẩm mới thành công!");
+        if (created?.id) {
+          router.push(`/admin/products/${created.id}`);
+          return;
+        }
+        router.push("/admin/products");
       } else {
-        const errorData = await response.json();
-        console.error("Failed to create product:", errorData);
-        toast.error(`"Error:" ${errorData.message || "Failed to add product"}`);
+        const errorData = await response.json().catch(() => ({}));
+        toast.error(errorData.error || errorData.message || "Không thể tạo sản phẩm");
       }
     } catch (error) {
       console.error("Error adding product:", error);
-      toast.error("Network error. Please try again.");
+      toast.error("Lỗi kết nối máy chủ. Vui lòng thử lại.");
+    } finally {
+      setIsSubmitting(false);
     }
-  };
-
-  const fetchMerchants = async () => {
-    try {
-      const res = await apiClient.get("/api/merchants");
-      const data: Merchant[] = await res.json();
-      setMerchants(data || []);
-      setProduct((prev) => ({
-      ...prev,
-        merchantId: prev.merchantId || data?.[0]?.id || "",
-      }));
-    } catch (e) {
-      toast.error("Failed to load merchants");
-    }
-  };
-
-  const uploadFile = async (file: any) => {
-    const formData = new FormData();
-    formData.append("uploadedFile", file);
-
-    try {
-      const response = await apiClient.post("/api/main-image", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-      } else {
-        console.error("File upload unsuccessfull");
-      }
-    } catch (error) {
-      console.error("Error happend while sending request:", error);
-    }
-  };
-
-  const fetchCategories = async () => {
-    apiClient
-      .get(`/api/categories`)
-      .then((res) => {
-        return res.json();
-      })
-      .then((data) => {
-        setCategories(data);
-        setProduct({
-          merchantId: product.merchantId || "",
-          title: "",
-          price: 0,
-          manufacturer: "",
-          inStock: 1,
-          mainImage: "",
-          description: "",
-          slug: "",
-          categoryId: data[0]?.id,
-        });
-      });
   };
 
   useEffect(() => {
-    fetchCategories();
-    fetchMerchants();
+    apiClient
+      .get(`/api/categories`)
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setCategories(list);
+        setProduct((prev) => ({ ...prev, categoryId: prev.categoryId || list[0]?.id || "" }));
+      })
+      .catch(() => toast.error("Không tải được danh mục"));
+
+    apiClient
+      .get("/api/merchants")
+      .then((res) => res.json())
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setMerchants(list);
+        setProduct((prev) => ({ ...prev, merchantId: prev.merchantId || list[0]?.id || "" }));
+      })
+      .catch(() => toast.error("Không tải được danh sách xưởng"));
   }, []);
 
+  const uploadFile = async (file: File) => {
+    const formData = new FormData();
+    formData.append("uploadedFile", file);
+    setIsUploadingMain(true);
+
+    try {
+      const result = await apiClient.uploadFormData("/api/main-image", formData);
+      const savedPath = result.url || result.key;
+      if (!savedPath) {
+        throw new Error("Server did not return uploaded image URL");
+      }
+      setProduct((prev) => ({ ...prev, mainImage: savedPath }));
+      toast.success("Tải ảnh đại diện thành công");
+    } catch (error: any) {
+      console.error("Error uploading main image:", error);
+      toast.error(error?.message || "Tải ảnh thất bại");
+    } finally {
+      setIsUploadingMain(false);
+    }
+  };
+
+  const previewSrc = product.mainImage
+    ? product.mainImage.startsWith("/") || product.mainImage.startsWith("http")
+      ? product.mainImage
+      : `/${product.mainImage}`
+    : "";
+
   return (
-    <div className="bg-white flex justify-start max-w-screen-2xl mx-auto xl:h-full max-xl:flex-col max-xl:gap-y-5">
+    <div className="bg-[#FAF9F6] min-h-screen flex flex-col xl:flex-row">
       <DashboardSidebar />
-      <div className="flex flex-col gap-y-7 xl:ml-5 max-xl:px-5 w-full">
-        <h1 className="text-3xl font-semibold">Add new product</h1>
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Merchant Info:</span>
-            </div>
-            <select
-              className="select select-bordered"
-              value={product?.merchantId}
-              onChange={(e) =>
-                setProduct({ ...product, merchantId: e.target.value })
-              }
+      <main className="flex-1 p-6 sm:p-10 space-y-6 max-w-5xl">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <Link
+              href="/admin/products"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-[#E06D53] mb-2"
             >
-              {merchants.map((merchant) => (
-                <option key={merchant.id} value={merchant.id}>
-                  {merchant.name}
-                </option>
-              ))}
-            </select>
-            {merchants.length === 0 && (
-              <span className="text-xs text-red-500 mt-1">
-                Please create a merchant first.
-              </span>
-            )}
-          </label>
+              <FaArrowLeft /> Quay lại danh sách sản phẩm
+            </Link>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1E2229]">
+              Thêm Sản Phẩm Mới
+            </h1>
+          </div>
         </div>
 
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Product name:</span>
-            </div>
-            <input
-              type="text"
-              className="input input-bordered w-full max-w-xs"
-              value={product?.title}
-              onChange={(e) =>
-                setProduct({ ...product, title: e.target.value })
-              }
-            />
-          </label>
-        </div>
+        <div className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-6">
+          <h2 className="text-base font-bold text-[#1E2229] border-b border-gray-100 pb-3">
+            1. Thông tin cơ bản
+          </h2>
 
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Product slug:</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Tên sản phẩm <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                placeholder="VD: Móc khóa 3D thẻ bài"
+                className="input input-bordered w-full bg-[#FAF9F6]"
+                value={product.title}
+                onChange={(e) => {
+                  const title = e.target.value;
+                  setProduct((prev) => ({
+                    ...prev,
+                    title,
+                    slug: prev.slug ? prev.slug : convertSlugToURLFriendly(title),
+                  }));
+                }}
+              />
             </div>
-            <input
-              type="text"
-              className="input input-bordered w-full max-w-xs"
-              value={convertSlugToURLFriendly(product?.slug)}
-              onChange={(e) =>
-                setProduct({
-                  ...product,
-                  slug: convertSlugToURLFriendly(e.target.value),
-                })
-              }
-            />
-          </label>
-        </div>
 
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Category:</span>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Đường dẫn (Slug) <span className="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                placeholder="moc-khoa-3d-the-bai"
+                className="input input-bordered w-full bg-[#FAF9F6]"
+                value={convertSlugToURLFriendly(product.slug)}
+                onChange={(e) =>
+                  setProduct({ ...product, slug: convertSlugToURLFriendly(e.target.value) })
+                }
+              />
             </div>
-            <select
-              className="select select-bordered"
-              value={product?.categoryId}
-              onChange={(e) =>
-                setProduct({ ...product, categoryId: e.target.value })
-              }
-            >
-              {categories &&
-                categories.map((category: any) => (
-                  <option key={category?.id} value={category?.id}>
-                    {category?.name}
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Danh mục <span className="text-rose-500">*</span>
+              </label>
+              <select
+                className="select select-bordered w-full bg-[#FAF9F6]"
+                value={product.categoryId}
+                onChange={(e) => setProduct({ ...product, categoryId: e.target.value })}
+              >
+                {categories.map((category: Category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.name}
                   </option>
                 ))}
-            </select>
-          </label>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Xưởng sản xuất (Merchant) <span className="text-rose-500">*</span>
+              </label>
+              <select
+                className="select select-bordered w-full bg-[#FAF9F6]"
+                value={product.merchantId}
+                onChange={(e) => setProduct({ ...product, merchantId: e.target.value })}
+              >
+                {merchants.map((merchant) => (
+                  <option key={merchant.id} value={merchant.id}>
+                    {merchant.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Giá hiển thị cơ bản (VND)
+              </label>
+              <input
+                type="number"
+                min={0}
+                className="input input-bordered w-full bg-[#FAF9F6]"
+                value={product.price}
+                onChange={(e) =>
+                  setProduct({ ...product, price: parseInt(e.target.value, 10) || 0 })
+                }
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Thương hiệu / Dòng chế tác
+              </label>
+              <input
+                type="text"
+                className="input input-bordered w-full bg-[#FAF9F6]"
+                value={product.manufacturer}
+                onChange={(e) => setProduct({ ...product, manufacturer: e.target.value })}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Tình trạng kho ban đầu
+              </label>
+              <select
+                className="select select-bordered w-full bg-[#FAF9F6]"
+                value={product.inStock}
+                onChange={(e) => setProduct({ ...product, inStock: Number(e.target.value) })}
+              >
+                <option value={1}>Còn hàng / Nhận đặt trước</option>
+                <option value={0}>Hết hàng</option>
+              </select>
+            </div>
+
+            <div className="flex items-center pt-5">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={product.isActive}
+                  onChange={(e) => setProduct({ ...product, isActive: e.target.checked })}
+                />
+                <span className="text-sm font-medium text-gray-700">
+                  Hiển thị sản phẩm trên cửa hàng (isActive)
+                </span>
+              </label>
+            </div>
+          </div>
+
+          {/* Main Image */}
+          <div className="pt-2 border-t border-gray-100">
+            <label className="block text-xs font-semibold text-gray-700 mb-2">
+              Ảnh đại diện chính (mainImage)
+            </label>
+            <div className="flex flex-wrap items-center gap-4">
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                disabled={isUploadingMain}
+                className="file-input file-input-bordered file-input-sm w-full max-w-sm bg-[#FAF9F6]"
+                onChange={(e) => {
+                  const selectedFile = e.target.files?.[0];
+                  if (selectedFile) uploadFile(selectedFile);
+                }}
+              />
+              {isUploadingMain && <span className="text-xs text-blue-600">Đang tải ảnh lên...</span>}
+              {previewSrc && (
+                <Image
+                  src={previewSrc}
+                  alt={product.title || "Product preview"}
+                  className="w-16 h-16 object-contain rounded-xl border bg-[#FAF9F6] p-1"
+                  width={64}
+                  height={64}
+                />
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Mô tả chi tiết sản phẩm <span className="text-rose-500">*</span>
+            </label>
+            <textarea
+              className="textarea textarea-bordered w-full h-28 bg-[#FAF9F6]"
+              placeholder="Mô tả chất liệu, công nghệ in 3D, kích thước..."
+              value={product.description}
+              onChange={(e) => setProduct({ ...product, description: e.target.value })}
+            />
+          </div>
         </div>
 
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Product price:</span>
+        {/* Cá nhân hóa & Khắc tên */}
+        <div className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-5">
+          <h2 className="text-base font-bold text-[#1E2229] border-b border-gray-100 pb-3">
+            2. Cấu hình khắc tên &amp; cá nhân hóa
+          </h2>
+          <div className="flex flex-wrap items-center gap-6">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-sm"
+                checked={product.isCustomizable}
+                onChange={(e) => setProduct({ ...product, isCustomizable: e.target.checked })}
+              />
+              <span className="text-sm font-medium">Cho phép khắc tên / chữ tùy biến</span>
+            </label>
+
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-semibold text-gray-700">Số ký tự khắc tối đa:</span>
+              <input
+                type="number"
+                min={5}
+                max={100}
+                className="input input-bordered input-xs w-20 bg-[#FAF9F6]"
+                value={product.maxCustomTextLength}
+                onChange={(e) =>
+                  setProduct({
+                    ...product,
+                    maxCustomTextLength: parseInt(e.target.value, 10) || 30,
+                  })
+                }
+              />
             </div>
+          </div>
+
+          <AdminProductCustomizationFields value={customization} onChange={setCustomization} />
+        </div>
+
+        {/* 3D / AR & Sàn TMĐT */}
+        <div className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-4">
+          <h2 className="text-base font-bold text-[#1E2229] border-b border-gray-100 pb-3">
+            3. Mô hình 3D / AR &amp; Liên kết ngoài
+          </h2>
+          <label className="flex items-center gap-2 cursor-pointer">
             <input
-              type="text"
-              className="input input-bordered w-full max-w-xs"
-              value={product?.price}
-              onChange={(e) =>
-                setProduct({ ...product, price: Number(e.target.value) })
-              }
+              type="checkbox"
+              className="checkbox checkbox-sm"
+              checked={product.arEnabled}
+              onChange={(e) => setProduct({ ...product, arEnabled: e.target.checked })}
             />
+            <span className="text-sm font-medium">Bật trải nghiệm 3D / AR trên trang sản phẩm</span>
           </label>
-        </div>
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Manufacturer:</span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Đường dẫn mô hình .GLB (Android / Web)
+              </label>
+              <input
+                type="text"
+                placeholder="/models/keychain.glb"
+                className="input input-bordered input-sm w-full bg-[#FAF9F6]"
+                value={product.glbUrl}
+                onChange={(e) => setProduct({ ...product, glbUrl: e.target.value })}
+              />
             </div>
-            <input
-              type="text"
-              className="input input-bordered w-full max-w-xs"
-              value={product?.manufacturer}
-              onChange={(e) =>
-                setProduct({ ...product, manufacturer: e.target.value })
-              }
-            />
-          </label>
-        </div>
-        <div>
-          <label className="form-control w-full max-w-xs">
-            <div className="label">
-              <span className="label-text">Is product in stock?</span>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Đường dẫn mô hình .USDZ (iOS Quick Look)
+              </label>
+              <input
+                type="text"
+                placeholder="/models/keychain.usdz"
+                className="input input-bordered input-sm w-full bg-[#FAF9F6]"
+                value={product.usdzUrl}
+                onChange={(e) => setProduct({ ...product, usdzUrl: e.target.value })}
+              />
             </div>
-            <select
-              className="select select-bordered"
-              value={product?.inStock}
-              onChange={(e) =>
-                setProduct({ ...product, inStock: Number(e.target.value) })
-              }
-            >
-              <option value={1}>Yes</option>
-              <option value={0}>No</option>
-            </select>
-          </label>
+          </div>
         </div>
-        <div>
-          <input
-            type="file"
-            className="file-input file-input-bordered file-input-lg w-full max-w-sm"
-            onChange={(e: any) => {
-              uploadFile(e.target.files[0]);
-              setProduct({ ...product, mainImage: e.target.files[0].name });
-            }}
-          />
-          {product?.mainImage && (
-            <Image
-              src={`/` + product?.mainImage}
-              alt={product?.title}
-              className="w-auto h-auto"
-              width={100}
-              height={100}
-            />
-          )}
-        </div>
-        <div>
-          <label className="form-control">
-            <div className="label">
-              <span className="label-text">Product description:</span>
-            </div>
-            <textarea
-              className="textarea textarea-bordered h-24"
-              value={product?.description}
-              onChange={(e) =>
-                setProduct({ ...product, description: e.target.value })
-              }
-            ></textarea>
-          </label>
-        </div>
-        <div className="flex gap-x-2">
+
+        <div className="flex justify-end">
           <button
             onClick={addProduct}
             type="button"
-            className="uppercase bg-blue-500 px-10 py-5 text-lg border border-black border-gray-300 font-bold text-white shadow-sm hover:bg-blue-600 hover:text-white focus:outline-none focus:ring-2"
+            disabled={isUploadingMain || isSubmitting}
+            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-[#1E2229] hover:bg-[#E06D53] text-white font-bold text-sm shadow-sm transition-colors disabled:opacity-50"
           >
-            Add product
+            <FaPlus className="text-xs" />
+            <span>{isSubmitting ? "Đang tạo..." : "Tạo sản phẩm mới"}</span>
           </button>
         </div>
-      </div>
+      </main>
     </div>
   );
 };
