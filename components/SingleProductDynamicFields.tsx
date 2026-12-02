@@ -78,6 +78,26 @@ const SingleProductDynamicFields: React.FC<Props> = ({
     }
   }, [activeVariants, selectedVariant, setSelectedVariant]);
 
+  // Đồng bộ khi người dùng bấm "Chọn kích thước 6cm / 8cm / 10cm" từ cửa sổ Mô phỏng kích thước
+  useEffect(() => {
+    const handleSizeSelect = (e: Event) => {
+      const sizeId = (e as CustomEvent<{ sizeId: string }>).detail?.sizeId?.toLowerCase();
+      if (!sizeId) return;
+      const matched = activeVariants.find(
+        (v) =>
+          v.sizeLabel.toLowerCase().includes(sizeId) ||
+          v.variantKey.toLowerCase().includes(sizeId)
+      );
+      if (matched) {
+        setSelectedVariant(matched);
+        setQuantityCount(1);
+        toast.success(`Đã chọn kích thước ${matched.sizeLabel}`);
+      }
+    };
+    window.addEventListener("craft3d:select-size", handleSizeSelect);
+    return () => window.removeEventListener("craft3d:select-size", handleSizeSelect);
+  }, [activeVariants, setSelectedVariant]);
+
   const allowCustomQr = product.allowCustomQr !== false; // default true for legacy products
   const allowCustomImage = product.allowCustomImage === true; // default false
   const estimatedDays =
