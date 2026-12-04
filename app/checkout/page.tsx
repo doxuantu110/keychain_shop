@@ -449,7 +449,7 @@ export default function CheckoutPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-gray-900">Chuyển khoản VietQR (Cổng SePay Sandbox)</span>
+                        <span className="font-bold text-sm text-gray-900">Chuyển khoản ngân hàng qua mã QR (VietQR)</span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-700">
                           Tự động 24/7
                         </span>
@@ -480,7 +480,9 @@ export default function CheckoutPage() {
                       <Image
                         src={
                           item.image
-                            ? item.image.startsWith("/")
+                            ? item.image.startsWith("/") ||
+                              item.image.startsWith("http://") ||
+                              item.image.startsWith("https://")
                               ? item.image
                               : `/${item.image}`
                             : "/images/products/keychain-the-bai-front-back.jpg"

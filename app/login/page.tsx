@@ -2,7 +2,7 @@
 
 import { CustomButton, SectionTitle } from "@/components";
 import { isValidEmailAddressFormat, getSafeReturnUrl } from "@/lib/utils";
-import { signIn, useSession } from "next-auth/react";
+import { getProviders, signIn, useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useState, useMemo } from "react";
 import toast from "react-hot-toast";
@@ -18,7 +18,16 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [hasGoogleProvider, setHasGoogleProvider] = useState(false);
   const { status: sessionStatus } = useSession();
+
+  useEffect(() => {
+    getProviders()
+      .then((providers) => {
+        setHasGoogleProvider(Boolean(providers && providers.google));
+      })
+      .catch(() => setHasGoogleProvider(false));
+  }, []);
 
   const returnUrlParam = searchParams.get("returnUrl") || searchParams.get("callbackUrl");
   const safeReturnUrl = useMemo(() => getSafeReturnUrl(returnUrlParam, "/"), [returnUrlParam]);
@@ -198,29 +207,31 @@ const LoginPage = () => {
             </div>
           </form>
 
-          <div className="mt-8">
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200" />
+          {hasGoogleProvider && (
+            <div className="mt-8">
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-gray-200" />
+                </div>
+                <div className="relative flex justify-center text-xs">
+                  <span className="bg-white px-4 text-gray-400">
+                    Hoặc đăng nhập nhanh bằng
+                  </span>
+                </div>
               </div>
-              <div className="relative flex justify-center text-xs">
-                <span className="bg-white px-4 text-gray-400">
-                  Hoặc đăng nhập nhanh bằng
-                </span>
-              </div>
-            </div>
 
-            <div className="mt-5">
-              <button
-                type="button"
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white py-2.5 px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors shadow-xs"
-                onClick={() => signIn("google", { callbackUrl: safeReturnUrl })}
-              >
-                <FcGoogle className="text-lg" />
-                <span>Google</span>
-              </button>
+              <div className="mt-5">
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white py-2.5 px-4 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors shadow-xs"
+                  onClick={() => signIn("google", { callbackUrl: safeReturnUrl })}
+                >
+                  <FcGoogle className="text-lg" />
+                  <span>Google</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="mt-8 pt-5 border-t border-gray-100 text-center text-xs text-gray-500">
             Chưa có tài khoản?{" "}
