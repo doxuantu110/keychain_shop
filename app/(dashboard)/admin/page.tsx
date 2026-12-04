@@ -1,11 +1,81 @@
 "use client";
 
 import { DashboardSidebar, StatsElement } from "@/components";
-import React from "react";
+import apiClient from "@/lib/api";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { FaBagShopping, FaTable, FaRegUser, FaCube, FaArrowRight } from "react-icons/fa6";
 
+interface DashboardStatsState {
+  newOrders: number;
+  totalOrders: number;
+  activeProducts: number;
+  totalProducts: number;
+  variantCount: number;
+  totalStock: number;
+  customerCount: number;
+  totalUsers: number;
+}
+
 const AdminDashboardPage = () => {
+  const [stats, setStats] = useState<DashboardStatsState | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadDashboardStats = async () => {
+      try {
+        const [ordersRes, productsRes, usersRes] = await Promise.all([
+          apiClient.get("/api/admin/orders/stats?dateRange=all", { cache: "no-store" }),
+          apiClient.get("/api/admin/products?mode=admin", { cache: "no-store" }),
+          apiClient.get("/api/admin/users", { cache: "no-store" }),
+        ]);
+
+        const ordersData = ordersRes.ok ? await ordersRes.json().catch(() => ({})) : {};
+        const productsRaw = productsRes.ok ? await productsRes.json().catch(() => []) : [];
+        const usersRaw = usersRes.ok ? await usersRes.json().catch(() => []) : [];
+
+        const products = Array.isArray(productsRaw) ? productsRaw : [];
+        const users = Array.isArray(usersRaw) ? usersRaw : [];
+
+        const activeProducts = products.filter((p: any) => p?.isActive !== false).length;
+        const allVariants = products.flatMap((p: any) =>
+          Array.isArray(p?.variants) ? p.variants : []
+        );
+        const totalStock = allVariants.reduce(
+          (sum: number, v: any) => sum + (Number(v?.stock) || 0),
+          0
+        );
+        const customerCount = users.filter(
+          (u: any) => String(u?.role || "user").toLowerCase() !== "admin"
+        ).length;
+
+        if (isMounted) {
+          setStats({
+            newOrders: (Number(ordersData?.pending) || 0) + (Number(ordersData?.pendingPayment) || 0),
+            totalOrders: Number(ordersData?.total) || 0,
+            activeProducts,
+            totalProducts: products.length,
+            variantCount: allVariants.length,
+            totalStock,
+            customerCount,
+            totalUsers: users.length,
+          });
+        }
+      } catch (err) {
+        console.error("[AdminDashboard] Failed to load dashboard stats:", err);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadDashboardStats();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   return (
     <div className="bg-[#FAF9F6] min-h-screen flex flex-col xl:flex-row">
       <DashboardSidebar />
@@ -27,26 +97,26 @@ const AdminDashboardPage = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <StatsElement
             title="Đơn Hàng Mới"
-            value="42"
-            change="Tăng 18% hôm nay"
+            value={loading ? "..." : (stats?.newOrders ?? 0)}
+            change={loading ? "Đang tải..." : `Tổng ${stats?.totalOrders ?? 0} đơn hàng`}
             icon={<FaBagShopping className="text-xl text-[#E06D53]" />}
           />
           <StatsElement
             title="Sản Phẩm Đang Bán"
-            value="24"
-            change="Hoạt động 100%"
+            value={loading ? "..." : (stats?.activeProducts ?? 0)}
+            change={loading ? "Đang tải..." : `Tổng ${stats?.totalProducts ?? 0} sản phẩm`}
             icon={<FaTable className="text-xl text-emerald-600" />}
           />
           <StatsElement
             title="Biến Thể Đã Kiểm Kho"
-            value="76"
-            change="Đồng bộ Single Source"
+            value={loading ? "..." : (stats?.variantCount ?? 0)}
+            change={loading ? "Đang tải..." : `Tổng tồn kho: ${stats?.totalStock ?? 0} sp`}
             icon={<FaCube className="text-xl text-indigo-600" />}
           />
           <StatsElement
             title="Khách Hàng Đăng Ký"
-            value="318"
-            change="Tăng 8.5% tuần này"
+            value={loading ? "..." : (stats?.customerCount ?? 0)}
+            change={loading ? "Đang tải..." : `Tổng ${stats?.totalUsers ?? 0} tài khoản`}
             icon={<FaRegUser className="text-xl text-amber-600" />}
           />
         </div>
