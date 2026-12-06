@@ -1,0 +1,95 @@
+name: CI/CD Deploy Craft3D to Azure
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  deploy-api:
+    name: Build & Deploy Backend (craft3d-api)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'server/package-lock.json'
+
+      - name: Install Backend dependencies & generate Prisma Client
+        run: |
+          cd server
+          npm ci --omit=dev
+          npx prisma generate
+          rm -rf logs uploads .env
+          zip -qr ../api.zip .
+
+      - name: Check Azure Publish Profile secret (API)
+        id: check_api_secret
+        env:
+          HAS_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_API != '' }}
+        run: echo "enabled=$HAS_PROFILE" >> $GITHUB_OUTPUT
+
+      - name: Deploy Backend to Azure Web App
+        if: steps.check_api_secret.outputs.enabled == 'true'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'craft3d-api-23520973'
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_API }}
+          package: 'api.zip'
+
+  deploy-web:
+    name: Test, Build & Deploy Frontend (craft3d-web)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'package-lock.json'
+
+      - name: Install, Test & Build Next.js Standalone
+        env:
+          NEXT_OUTPUT_STANDALONE: 'true'
+          NEXT_PUBLIC_API_BASE_URL: 'https://craft3d-api-23520973-ghcyekbrchhzeaau.eastasia-01.azurewebsites.net'
+          NODE_OPTIONS: '--max-old-space-size=4096'
+        run: |
+          npm ci
+          npm run test:virtual-tryon
+          npm run build
+
+      - name: Package Next.js Standalone Artifact
+        run: |
+          rm -f .next/standalone/.env
+          cp -R public .next/standalone/public
+          cp -R .next/static .next/standalone/.next/static
+          if [ -d node_modules/.prisma ] && [ ! -d .next/standalone/node_modules/.prisma ]; then
+            mkdir -p .next/standalone/node_modules
+            cp -R node_modules/.prisma .next/standalone/node_modules/.prisma
+          fi
+          cd .next/standalone
+          zip -qr ../../web.zip .
+
+      - name: Check Azure Publish Profile secret (WEB)
+        id: check_web_secret
+        env:
+          HAS_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_WEB != '' }}
+        run: echo "enabled=$HAS_PROFILE" >> $GITHUB_OUTPUT
+
+      - name: Deploy Frontend to Azure Web App
+        if: steps.check_web_secret.outputs.enabled == 'true'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: 'craft3d-web-23520973'
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE_WEB }}
+          package: 'web.zip'
