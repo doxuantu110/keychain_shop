@@ -13,7 +13,7 @@ const Products = async ({
   let products = [];
 
   try {
-    const data = await apiClient.get("/api/products");
+    const data = await apiClient.get("/api/products", { cache: "no-store" });
 
     if (!data.ok) {
       console.error("Failed to fetch products:", data.statusText);

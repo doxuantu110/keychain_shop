@@ -1,3 +1,6 @@
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 import { Breadcrumb, ProductTabs } from "@/components";
 import ProductDetailClient from "@/components/ProductDetailClient";
 import { productService } from "@/services/apiService";
