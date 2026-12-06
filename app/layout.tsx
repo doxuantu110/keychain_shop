@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import {
+  Inter,
+  Playfair_Display,
+  Montserrat,
+  Oswald,
+  Dancing_Script,
+} from "next/font/google";
 import "./globals.css";
 import { getServerSession } from "next-auth/next";
 import 'svgmap/dist/svgMap.min.css';
@@ -9,7 +15,27 @@ import Footer from "@/components/Footer";
 import Providers from "@/Providers";
 import SessionTimeoutWrapper from "@/components/SessionTimeoutWrapper";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin", "vietnamese"] });
+const playfair = Playfair_Display({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-playfair",
+  display: "swap",
+});
+const montserrat = Montserrat({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
+const oswald = Oswald({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-oswald",
+  display: "swap",
+});
+const dancing = Dancing_Script({
+  subsets: ["latin", "vietnamese"],
+  variable: "--font-dancing",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "Craft3D – Móc Khóa In 3D & Phụ Kiện Cá Nhân Hóa Độc Đáo",
@@ -24,7 +50,9 @@ export default async function RootLayout({
   const session = await getServerSession();
   return (
     <html lang="vi" data-theme="light">
-      <body className={`${inter.className} min-h-screen flex flex-col bg-[#FAF9F6] text-[#18181B]`}>
+      <body
+        className={`${inter.className} ${playfair.variable} ${montserrat.variable} ${oswald.variable} ${dancing.variable} min-h-screen flex flex-col bg-[#FAF9F6] text-[#18181B]`}
+      >
         <SessionProvider session={session}>
           <SessionTimeoutWrapper />
           <Header />

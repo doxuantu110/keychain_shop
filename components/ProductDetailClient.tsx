@@ -19,6 +19,10 @@ interface ProductDetailClientProps {
 
 const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) => {
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
+  const [liveCustomization, setLiveCustomization] = useState<{
+    customText: string;
+    customFont: string;
+  }>({ customText: "", customFont: "" });
 
   const images = product.images || [];
   const estimatedDays =
@@ -33,11 +37,17 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) =>
       {/* CỘT TRÁI: GALLERY ẢNH THEO BIẾN THỂ & AR/3D */}
       <div className="lg:col-span-6 flex flex-col items-center w-full">
         <ProductGallery
+          productId={product.id}
           mainImage={product.mainImage}
           images={images}
           title={sanitize(product.title)}
-          arEnabled={product.arEnabled}
+          arEnabled={Boolean(product.arEnabled || product.glbUrl || product.usdzUrl)}
+          glbUrl={product.glbUrl}
+          usdzUrl={product.usdzUrl}
           selectedVariant={selectedVariant}
+          variants={product.variants || []}
+          customText={liveCustomization.customText}
+          customFont={liveCustomization.customFont}
         />
 
         {/* Cam kết nhanh bên dưới ảnh */}
@@ -69,6 +79,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) =>
           product={product}
           selectedVariant={selectedVariant}
           onVariantChange={setSelectedVariant}
+          onCustomizationChange={setLiveCustomization}
         />
 
         {/* Thông tin bổ sung */}

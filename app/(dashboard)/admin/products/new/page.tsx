@@ -4,6 +4,7 @@ import AdminProductCustomizationFields, {
   ProductCustomizationConfig,
   validateCustomizationConfig,
 } from "@/components/AdminProductCustomizationFields";
+import AdminArModelFields from "@/components/AdminArModelFields";
 import apiClient from "@/lib/api";
 import { convertCategoryNameToURLFriendly as convertSlugToURLFriendly } from "@/utils/categoryFormating";
 import { sanitizeFormData } from "@/lib/form-sanitize";
@@ -384,47 +385,14 @@ const AddNewProduct = () => {
           <AdminProductCustomizationFields value={customization} onChange={setCustomization} />
         </div>
 
-        {/* 3D / AR & Sàn TMĐT */}
-        <div className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-4">
-          <h2 className="text-base font-bold text-[#1E2229] border-b border-gray-100 pb-3">
-            3. Mô hình 3D / AR &amp; Liên kết ngoài
-          </h2>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              className="checkbox checkbox-sm"
-              checked={product.arEnabled}
-              onChange={(e) => setProduct({ ...product, arEnabled: e.target.checked })}
-            />
-            <span className="text-sm font-medium">Bật trải nghiệm 3D / AR trên trang sản phẩm</span>
-          </label>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Đường dẫn mô hình .GLB (Android / Web)
-              </label>
-              <input
-                type="text"
-                placeholder="/models/keychain.glb"
-                className="input input-bordered input-sm w-full bg-[#FAF9F6]"
-                value={product.glbUrl}
-                onChange={(e) => setProduct({ ...product, glbUrl: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Đường dẫn mô hình .USDZ (iOS Quick Look)
-              </label>
-              <input
-                type="text"
-                placeholder="/models/keychain.usdz"
-                className="input input-bordered input-sm w-full bg-[#FAF9F6]"
-                value={product.usdzUrl}
-                onChange={(e) => setProduct({ ...product, usdzUrl: e.target.value })}
-              />
-            </div>
-          </div>
-        </div>
+        {/* 3D / AR */}
+        <AdminArModelFields
+          title="3. AR Commerce & Mô hình 3D (.glb / .usdz)"
+          arEnabled={product.arEnabled}
+          glbUrl={product.glbUrl}
+          usdzUrl={product.usdzUrl}
+          onChange={(next) => setProduct((prev) => ({ ...prev, ...next }))}
+        />
 
         <div className="flex justify-end">
           <button

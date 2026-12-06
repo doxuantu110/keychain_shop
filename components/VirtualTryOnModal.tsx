@@ -1,12 +1,22 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   FaXmark,
   FaRulerVertical,
   FaRulerCombined,
   FaCheck,
+  FaCamera,
+  FaCube,
 } from "react-icons/fa6";
+import { ProductVariant } from "@/types/product";
+import { trackArEvent } from "@/lib/arTracking";
+import {
+  isUppercaseEngravingFont,
+  resolveEngravingFontFamily,
+} from "@/lib/customFontStyles";
+import CameraTryOnStage from "./CameraTryOnStage";
+import Model3DArViewer from "./Model3DArViewer";
 
 export const REAL_KEYCHAIN_SIZE_IMAGES: Record<"6cm" | "8cm" | "10cm", string> = {
   "6cm": "/images/products/keychain-real-6cm.png",
@@ -29,13 +39,14 @@ export const SIZE_OPTIONS: SizeOption[] = [
   { id: "10cm", cm: 10, widthCm: 3.2, label: "10 cm", desc: "Nổi bật • Treo balo, cặp" },
 ];
 
-export type ModelPresetId = "hand-adult" | "crossbody" | "handbag" | "backpack";
+export type ModelPresetId = "hand-adult" | "keyring" | "crossbody" | "handbag" | "backpack";
 
 export interface ModelPreset {
   id: ModelPresetId;
   shortLabel: string;
   fullLabel: string;
   refCm: number;
+  refWidthCm: number;
   anchor: { x: number; y: number };
   refDesc: string;
 }
@@ -46,14 +57,25 @@ export const MODEL_PRESETS: ModelPreset[] = [
     shortLabel: "✋ Bàn tay (18cm)",
     fullLabel: "Bàn tay tiêu chuẩn (18 cm)",
     refCm: 18.0,
+    refWidthCm: 10.0,
     anchor: { x: 50, y: 53 },
     refDesc: "Bàn tay chuẩn: Dài 18 cm",
+  },
+  {
+    id: "keyring",
+    shortLabel: "🔑 Chìa khóa",
+    fullLabel: "Chìa khóa có khoen tròn (~8.5 cm)",
+    refCm: 8.5,
+    refWidthCm: 3.5,
+    anchor: { x: 50, y: 38 },
+    refDesc: "Chìa khóa + khoen tròn: Dài 8.5 cm (Khoen 2.8 cm)",
   },
   {
     id: "crossbody",
     shortLabel: "💼 Cặp quai chéo",
     fullLabel: "Cặp quai chéo (22 × 28 cm)",
     refCm: 22.0,
+    refWidthCm: 28.0,
     anchor: { x: 78, y: 50 },
     refDesc: "Cặp quai chéo: Cao 22 × Rộng 28 cm",
   },
@@ -62,35 +84,53 @@ export const MODEL_PRESETS: ModelPreset[] = [
     shortLabel: "👜 Túi xách",
     fullLabel: "Túi xách tay (28 × 32 cm)",
     refCm: 28.0,
+    refWidthCm: 32.0,
     anchor: { x: 64, y: 46 },
     refDesc: "Túi xách tay: Cao 28 × Rộng 32 cm",
   },
   {
     id: "backpack",
     shortLabel: "🎒 Cặp sinh viên",
-    fullLabel: "Cặp sinh viên (42 × 30 cm)",
+    fullLabel: "Cặp sinh viên 15.6\" (42 × 32 × 18 cm)",
     refCm: 42.0,
+    refWidthCm: 32.0,
     anchor: { x: 50, y: 55 },
-    refDesc: "Cặp sinh viên: Cao 42 × Rộng 30 cm",
+    refDesc: "Cặp sinh viên (Laptop 15.6\"): 42 × 32 × 18 cm",
   },
 ];
 
 // Cố định 1 thang đo vật lý duy nhất cho tất cả 4 tab: 1 cm = 10.5 px (khung 430px)
 const UNIFORM_PX_PER_CM_AT_430 = 10.5;
 
+type TryOnTab = "camera" | "model3d" | "scale";
+
 interface VirtualTryOnModalProps {
   isOpen: boolean;
   onClose: () => void;
+  productId?: string;
   productTitle?: string;
   productImage?: string;
+  glbUrl?: string | null;
+  usdzUrl?: string | null;
+  selectedVariant?: ProductVariant | null;
+  customText?: string;
+  customFont?: string;
 }
 
 const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
   isOpen,
   onClose,
+  productId,
   productTitle = "Móc khóa 3D thẻ bài",
   productImage,
+  glbUrl = null,
+  usdzUrl = null,
+  selectedVariant = null,
+  customText = "",
+  customFont = "",
 }) => {
+  const has3DModel = Boolean(glbUrl || usdzUrl);
+  const [activeTab, setActiveTab] = useState<TryOnTab>(has3DModel ? "model3d" : "camera");
   const normalizedProductImg = productImage
     ? productImage.startsWith("/")
       ? productImage
@@ -103,6 +143,26 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
   const [selectedModel, setSelectedModel] = useState<ModelPreset>(MODEL_PRESETS[0]); // Bàn tay (18cm)
   const [selectedSize, setSelectedSize] = useState<SizeOption>(SIZE_OPTIONS[1]); // 8cm
   const [showMeasureLine, setShowMeasureLine] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveTab(has3DModel ? "model3d" : "camera");
+    trackArEvent({
+      type: "ar_open",
+      productId,
+      variantId: selectedVariant?.id || null,
+      meta: { has3DModel, productTitle },
+    });
+  }, [isOpen, has3DModel, productId, selectedVariant?.id, productTitle]);
+
+  useEffect(() => {
+    if (!selectedVariant?.sizeLabel) return;
+    const normalized = selectedVariant.sizeLabel.toLowerCase().replace(/\s+/g, "");
+    const matched = SIZE_OPTIONS.find((opt) => normalized.includes(opt.id));
+    if (matched) {
+      setSelectedSize(matched);
+    }
+  }, [selectedVariant?.sizeLabel]);
 
   const [pos, setPos] = useState<{ x: number; y: number }>(MODEL_PRESETS[0].anchor);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -173,6 +233,7 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
   const keychainHeightPx = Math.round(totalRealCm * pxPerCm);
 
   const handSvgSizePx = Math.round((18 * pxPerCm) / (274 / 460));
+  const keyringSvgSizePx = Math.round((8.5 * pxPerCm) / (300 / 460));
   const crossbodySvgSizePx = Math.round((22 * pxPerCm) / (242 / 460));
   const handbagSvgSizePx = Math.round((28 * pxPerCm) / (310 / 460));
   const backpackSvgSizePx = Math.round((42 * pxPerCm) / (348 / 460));
@@ -191,53 +252,129 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* HEADER */}
-        <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-gray-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-gray-100">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-xl bg-[#1E2229] text-[#E06D53] flex items-center justify-center shadow-xs">
-              <FaRulerCombined className="text-base" />
+              {activeTab === "model3d" ? (
+                <FaCube className="text-base" />
+              ) : activeTab === "camera" ? (
+                <FaCamera className="text-base" />
+              ) : (
+                <FaRulerCombined className="text-base" />
+              )}
             </span>
             <div>
               <h3 className="font-extrabold text-base sm:text-lg text-[#1E2229] tracking-tight">
-                Mô Phỏng Kích Thước Thực Tế
+                AR Commerce & Virtual Try-On
               </h3>
               <p className="text-xs text-gray-500">
-                So sánh trực quan bản 6cm, 8cm và 10cm theo đúng tỷ lệ 1:1
+                Ướm thử qua Camera, xem 3D AR hoặc so sánh kích thước 1:1
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-black flex items-center justify-center transition-colors cursor-pointer"
-            aria-label="Đóng"
-          >
-            <FaXmark />
-          </button>
+          <div className="flex items-center gap-2">
+            {/* Mode Switcher Tabs */}
+            <div className="inline-flex items-center bg-gray-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveTab("camera")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === "camera"
+                    ? "bg-[#1E2229] text-white shadow-2xs"
+                    : "text-gray-600 hover:text-black"
+                }`}
+              >
+                <FaCamera className="text-[11px]" />
+                <span>Camera</span>
+              </button>
+
+              {has3DModel && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("model3d")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    activeTab === "model3d"
+                      ? "bg-[#1E2229] text-white shadow-2xs"
+                      : "text-gray-600 hover:text-black"
+                  }`}
+                >
+                  <FaCube className="text-[11px]" />
+                  <span>3D & AR</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("scale")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  activeTab === "scale"
+                    ? "bg-[#1E2229] text-white shadow-2xs"
+                    : "text-gray-600 hover:text-black"
+                }`}
+              >
+                <FaRulerCombined className="text-[11px]" />
+                <span>Tỷ lệ 1:1</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-9 h-9 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-black flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Đóng"
+            >
+              <FaXmark />
+            </button>
+          </div>
         </div>
 
         {/* BODY */}
         <div className="grid grid-cols-1 lg:grid-cols-12">
-          {/* CỘT TRÁI (7/12): 4 MODEL MẪU GỌN 1 HÀNG & KHUNG MÔ PHỎNG */}
+          {/* CỘT TRÁI (7/12): STAGE THEO TAB */}
           <div className="lg:col-span-7 p-4 sm:p-6 bg-[#F6F4EF] flex flex-col">
-            {/* 4 nút chọn mẫu xếp đều 1 hàng */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3.5">
-              {MODEL_PRESETS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => handleSelectModel(m)}
-                  className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate ${
-                    selectedModel.id === m.id
-                      ? "bg-[#1E2229] text-white border-[#1E2229] shadow-xs"
-                      : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
-                  }`}
-                >
-                  {m.shortLabel}
-                </button>
-              ))}
-            </div>
+            {activeTab !== "model3d" && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 mb-3.5">
+                {MODEL_PRESETS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => handleSelectModel(m)}
+                    className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer truncate ${
+                      selectedModel.id === m.id
+                        ? "bg-[#1E2229] text-white border-[#1E2229] shadow-xs"
+                        : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
+                    }`}
+                  >
+                    {m.shortLabel}
+                  </button>
+                ))}
+              </div>
+            )}
 
+            {activeTab === "camera" ? (
+              <CameraTryOnStage
+                productId={productId}
+                variantId={selectedVariant?.id || null}
+                productTitle={productTitle}
+                productImage={activeKeychainImage}
+                sizeLabel={selectedSize.label}
+                sizeCm={totalRealCm}
+                referenceContext={selectedModel}
+                customText={customText}
+                customFont={customFont}
+              />
+            ) : activeTab === "model3d" ? (
+              <Model3DArViewer
+                productId={productId}
+                variantId={selectedVariant?.id || null}
+                productTitle={productTitle}
+                posterImage={normalizedProductImg}
+                glbUrl={glbUrl}
+                usdzUrl={usdzUrl}
+              />
+            ) : (
+              <>
             {/* KHUNG HIỂN THỊ CHÍNH */}
             <div
               ref={stageRef}
@@ -304,6 +441,46 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
                         <line x1="208" y1="78" x2="208" y2="352" stroke="#10B981" strokeWidth="3" strokeDasharray="7 4" />
                         <circle cx="208" cy="78" r="6" fill="#10B981" />
                         <circle cx="208" cy="352" r="6" fill="#10B981" />
+                      </g>
+                    )}
+                  </svg>
+                ) : selectedModel.id === "keyring" ? (
+                  /* 1B. CHÌA KHÓA + KHOEN TRÒN (8.5 CM) */
+                  <svg
+                    viewBox="0 0 460 460"
+                    style={{ width: `${keyringSvgSizePx}px`, height: `${keyringSvgSizePx}px` }}
+                    className="shrink-0"
+                  >
+                    <defs>
+                      <linearGradient id="krMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor="#F8FAFC" />
+                        <stop offset="50%" stopColor="#CBD5E1" />
+                        <stop offset="100%" stopColor="#64748B" />
+                      </linearGradient>
+                      <filter id="krShadow" x="-15%" y="-15%" width="130%" height="130%">
+                        <feDropShadow dx="0" dy="10" stdDeviation="10" floodOpacity="0.24" />
+                      </filter>
+                    </defs>
+                    <g filter="url(#krShadow)">
+                      {/* Khoen tròn kim loại */}
+                      <circle cx="230" cy="130" r="52" fill="none" stroke="url(#krMetal)" strokeWidth="14" />
+                      <circle cx="230" cy="130" r="46" fill="none" stroke="#94A3B8" strokeWidth="2" />
+                      {/* Mắt nối */}
+                      <rect x="221" y="176" width="18" height="24" rx="6" fill="url(#krMetal)" stroke="#475569" strokeWidth="1.5" />
+                      {/* Thân chìa khóa */}
+                      <path
+                        d="M198 196 L262 196 C272 196 278 204 278 214 L278 240 C278 250 270 256 260 256 L244 256 L244 374 L232 388 L218 374 L218 352 L226 344 L218 334 L218 318 L228 310 L218 300 L218 256 L200 256 C190 256 182 250 182 240 L182 214 C182 204 190 196 198 196 Z"
+                        fill="url(#krMetal)"
+                        stroke="#475569"
+                        strokeWidth="2.5"
+                      />
+                      <circle cx="230" cy="222" r="10" fill="#EAE6DC" stroke="#64748B" strokeWidth="2" />
+                    </g>
+                    {showMeasureLine && (
+                      <g opacity="0.9">
+                        <line x1="154" y1="78" x2="154" y2="388" stroke="#10B981" strokeWidth="3" strokeDasharray="6 4" />
+                        <line x1="146" y1="78" x2="176" y2="78" stroke="#10B981" strokeWidth="2" />
+                        <line x1="146" y1="388" x2="215" y2="388" stroke="#10B981" strokeWidth="2" />
                       </g>
                     )}
                   </svg>
@@ -455,8 +632,23 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
                   className="object-contain pointer-events-none select-none"
                   draggable={false}
                 />
+                {customText.trim() && (
+                  <span
+                    style={{
+                      fontFamily: resolveEngravingFontFamily(customFont),
+                      textShadow: "0 1px 4px rgba(0, 0, 0, 0.85)",
+                    }}
+                    className={`absolute inset-x-1 bottom-[22%] text-center text-[10px] sm:text-xs font-bold text-white leading-tight truncate pointer-events-none px-1 ${
+                      isUppercaseEngravingFont(customFont) ? "uppercase" : ""
+                    }`}
+                  >
+                    {customText}
+                  </span>
+                )}
               </div>
             </div>
+              </>
+            )}
           </div>
 
           {/* CỘT PHẢI (5/12): BỐ CỤC TINH GỌN, CÂN ĐỐI */}

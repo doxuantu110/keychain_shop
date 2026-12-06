@@ -6,11 +6,15 @@ function resolveAdminProxyUrl(endpoint: string, method: string, baseUrl: string)
     endpoint === '/api/users/forgot-password' ||
     endpoint === '/api/users/reset-password';
 
+  const isPublicVariantStockEndpoint = endpoint === '/api/variants/check-stock';
+
   const isAdminMutatingEndpoint =
     !isPublicUserAuthEndpoint &&
+    !isPublicVariantStockEndpoint &&
     ['POST', 'PUT', 'PATCH', 'DELETE'].includes(upperMethod) &&
     (endpoint.startsWith('/api/products') ||
       endpoint.startsWith('/api/images') ||
+      endpoint.startsWith('/api/variants') ||
       endpoint.startsWith('/api/categories') ||
       endpoint.startsWith('/api/merchants') ||
       endpoint.startsWith('/api/users') ||
@@ -22,6 +26,9 @@ function resolveAdminProxyUrl(endpoint: string, method: string, baseUrl: string)
     }
     if (endpoint === '/api/main-image') {
       return '/api/admin/main-image';
+    }
+    if (endpoint === '/api/model-assets') {
+      return '/api/admin/model-assets';
     }
     if (endpoint === '/api/customer-images') {
       return '/api/customer-images';
