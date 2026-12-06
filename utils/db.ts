@@ -30,8 +30,19 @@ const globalForPrisma = globalThis as unknown as {
     prisma: PrismaClientSingleton | undefined;
 }
 
-const prisma = globalForPrisma.prisma ?? prismaClientSingleton();
+const getPrisma = (): PrismaClient => {
+    if (!globalForPrisma.prisma) {
+        globalForPrisma.prisma = prismaClientSingleton();
+    }
+    return globalForPrisma.prisma;
+};
+
+const prisma = new Proxy({} as PrismaClient, {
+    get(_target, prop) {
+        const client = getPrisma();
+        const value = (client as unknown as Record<PropertyKey, unknown>)[prop];
+        return typeof value === "function" ? value.bind(client) : value;
+    },
+});
 
 export default prisma;
-
-if(process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
