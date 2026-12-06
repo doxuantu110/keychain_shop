@@ -58,6 +58,7 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
   const [newVarStock, setNewVarStock] = useState<number>(10);
   const [newVarPreorder, setNewVarPreorder] = useState<boolean>(true);
   const [isCreatingVariant, setIsCreatingVariant] = useState(false);
+  const [savingVariantId, setSavingVariantId] = useState<string | null>(null);
 
   const router = useRouter();
 
@@ -242,6 +243,35 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
       toast.error(err?.message || "Lỗi tạo biến thể");
     } finally {
       setIsCreatingVariant(false);
+    }
+  };
+
+  const handleUpdateVariant = async (variant: ProductVariant) => {
+    if (!variant.sizeLabel?.trim()) {
+      toast.error("Kích thước không được để trống");
+      return;
+    }
+    setSavingVariantId(variant.id);
+    try {
+      const res = await apiClient.put(`/api/variants/${variant.id}`, {
+        sizeLabel: variant.sizeLabel.trim(),
+        color: variant.color?.trim() || null,
+        material: variant.material?.trim() || null,
+        sku: variant.sku?.trim() || undefined,
+        price: variant.price,
+        stock: variant.stock,
+        allowPreorder: variant.allowPreorder,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Không thể cập nhật biến thể");
+      }
+      toast.success(`Đã cập nhật biến thể ${variant.sizeLabel}`);
+      await fetchProductData();
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi cập nhật biến thể");
+    } finally {
+      setSavingVariantId(null);
     }
   };
 
@@ -547,34 +577,152 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
                 <thead>
                   <tr className="text-xs text-gray-500 uppercase">
                     <th>Kích thước</th>
-                    <th>Màu / Chất liệu</th>
+                    <th>Loại / Màu</th>
+                    <th>Chất liệu</th>
                     <th>SKU</th>
-                    <th>Giá bán</th>
+                    <th>Giá bán (VND)</th>
                     <th>Tồn kho</th>
                     <th>Đặt trước</th>
                     <th>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="text-xs">
-                  {variants.map((v) => (
-                    <tr key={v.id}>
-                      <td className="font-bold text-[#1E2229]">{v.sizeLabel}</td>
-                      <td>{[v.color, v.material].filter(Boolean).join(" • ") || "—"}</td>
-                      <td className="font-mono text-gray-500">{v.sku}</td>
-                      <td className="font-bold text-[#E06D53]">{formatVND(v.price)}</td>
-                      <td>{v.stock}</td>
-                      <td>{v.allowPreorder ? "Có" : "Không"}</td>
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteVariant(v.id)}
-                          className="btn btn-xs btn-ghost text-rose-600 hover:bg-rose-50"
-                        >
-                          Xóa
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {variants.map((v) => {
+                    const isSavingVar = savingVariantId === v.id;
+                    return (
+                      <tr key={v.id}>
+                        <td>
+                          <input
+                            type="text"
+                            className="input input-bordered input-xs w-32 bg-[#FAF9F6] font-bold text-[#1E2229]"
+                            value={v.sizeLabel}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, sizeLabel: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            placeholder="Loại / Màu..."
+                            className="input input-bordered input-xs w-36 bg-[#FAF9F6]"
+                            value={v.color || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, color: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            placeholder="Chất liệu..."
+                            className="input input-bordered input-xs w-32 bg-[#FAF9F6]"
+                            value={v.material || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, material: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            className="input input-bordered input-xs w-36 bg-[#FAF9F6] font-mono text-[11px]"
+                            value={v.sku}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, sku: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            className="input input-bordered input-xs w-24 bg-[#FAF9F6] font-bold text-[#E06D53]"
+                            value={v.price}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 0;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, price: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            className="input input-bordered input-xs w-16 bg-[#FAF9F6]"
+                            value={v.stock}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 0;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, stock: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="checkbox"
+                            className="checkbox checkbox-xs"
+                            checked={Boolean(v.allowPreorder)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, allowPreorder: checked } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={isSavingVar}
+                              onClick={() => handleUpdateVariant(v)}
+                              className="btn btn-xs btn-info text-white"
+                            >
+                              {isSavingVar ? "..." : "Lưu"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingVar}
+                              onClick={() => handleDeleteVariant(v.id)}
+                              className="btn btn-xs btn-ghost text-rose-600 hover:bg-rose-50"
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

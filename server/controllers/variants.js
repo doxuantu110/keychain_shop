@@ -247,6 +247,84 @@ const createVariant = asyncHandler(async (request, response) => {
 });
 
 /**
+ * PUT /api/variants/:id (Admin)
+ * Cập nhật thông tin biến thể (kích thước, loại/màu, chất liệu, SKU, giá, tồn kho, đặt trước)
+ */
+const updateVariant = asyncHandler(async (request, response) => {
+  const isAdmin = await checkIsAdmin(request);
+  if (!isAdmin) {
+    throw new AppError("Unauthorized", 401);
+  }
+
+  const { id } = request.params;
+  if (!id) {
+    throw new AppError("Variant ID is required", 400);
+  }
+
+  const existing = await prisma.productVariant.findUnique({
+    where: { id },
+  });
+  if (!existing) {
+    throw new AppError("Variant not found", 404);
+  }
+
+  const { sizeLabel, color, material, sku, price, stock, allowPreorder, isActive } =
+    request.body || {};
+
+  const nextSize =
+    sizeLabel !== undefined ? String(sizeLabel).trim() : existing.sizeLabel;
+  if (!nextSize) {
+    throw new AppError("Kích thước không được để trống", 400);
+  }
+
+  const nextColor =
+    color !== undefined
+      ? typeof color === "string" && color.trim()
+        ? color.trim()
+        : null
+      : existing.color;
+
+  const nextMaterial =
+    material !== undefined
+      ? typeof material === "string" && material.trim()
+        ? material.trim()
+        : null
+      : existing.material;
+
+  const nextPrice = price !== undefined ? parseInt(price, 10) : existing.price;
+  if (isNaN(nextPrice) || nextPrice < 0) {
+    throw new AppError("Giá bán biến thể không hợp lệ", 400);
+  }
+
+  const nextStock = stock !== undefined ? parseInt(stock, 10) || 0 : existing.stock;
+  const nextSku =
+    sku !== undefined && typeof sku === "string" && sku.trim()
+      ? sku.trim()
+      : existing.sku;
+
+  const variantKey = `size:${normalizeKeyPart(nextSize)}|color:${normalizeKeyPart(nextColor)}|mat:${normalizeKeyPart(nextMaterial)}`;
+
+  const updated = await prisma.productVariant.update({
+    where: { id },
+    data: {
+      variantKey,
+      sizeLabel: nextSize,
+      color: nextColor,
+      material: nextMaterial,
+      sku: nextSku,
+      price: nextPrice,
+      stock: nextStock,
+      allowPreorder:
+        allowPreorder !== undefined ? Boolean(allowPreorder) : existing.allowPreorder,
+      isActive: isActive !== undefined ? Boolean(isActive) : existing.isActive,
+    },
+  });
+
+  await syncProductPriceAndStock(existing.productId);
+  return response.status(200).json(updated);
+});
+
+/**
  * DELETE /api/variants/:id (Admin)
  */
 const deleteVariant = asyncHandler(async (request, response) => {
@@ -291,6 +369,7 @@ module.exports = {
   getVariantById,
   checkVariantStock,
   createVariant,
+  updateVariant,
   deleteVariant,
 };
 
