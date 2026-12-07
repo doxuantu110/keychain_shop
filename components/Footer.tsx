@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import React from "react";
-import { navigation } from "@/lib/utils";
-import { SHOP_SOCIAL_LINKS } from "@/lib/socialLinks";
+import { navigation, SHOP_SOCIAL_LINKS } from "@/lib/utils";
 import {
   FaCube,
   FaShieldHeart,

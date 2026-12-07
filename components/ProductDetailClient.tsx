@@ -5,7 +5,7 @@ import { Product, ProductVariant } from "@/types/product";
 import ProductGallery from "@/components/ProductGallery";
 import SingleProductDynamicFields from "@/components/SingleProductDynamicFields";
 import { sanitize } from "@/lib/sanitize";
-import { SHOP_SOCIAL_LINKS } from "@/lib/socialLinks";
+import { SHOP_SOCIAL_LINKS } from "@/lib/utils";
 import {
   FaSquareFacebook,
   FaTiktok,
