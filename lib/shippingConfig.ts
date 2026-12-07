@@ -1,5 +1,3 @@
-import shippingConfig from "@/config/shipping.json";
-
 export interface ShippingConfig {
   standardFee: number;
   freeShippingThreshold: number;
@@ -9,14 +7,12 @@ export interface ShippingConfig {
 }
 
 export const SHIPPING_CONFIG: ShippingConfig = {
-  standardFee: Number(process.env.NEXT_PUBLIC_SHIPPING_STANDARD_FEE ?? shippingConfig.standardFee) || 30000,
+  standardFee: Number(process.env.NEXT_PUBLIC_SHIPPING_STANDARD_FEE ?? 30000) || 30000,
   freeShippingThreshold:
-    Number(process.env.NEXT_PUBLIC_SHIPPING_FREE_THRESHOLD ?? shippingConfig.freeShippingThreshold) || 300000,
-  useProvinceRates: Boolean(shippingConfig.useProvinceRates),
-  innerCityFee: Number(shippingConfig.innerCityFee) || 20000,
-  innerCityProvinces: Array.isArray(shippingConfig.innerCityProvinces)
-    ? shippingConfig.innerCityProvinces
-    : [],
+    Number(process.env.NEXT_PUBLIC_SHIPPING_FREE_THRESHOLD ?? 300000) || 300000,
+  useProvinceRates: false,
+  innerCityFee: 20000,
+  innerCityProvinces: ["Hà Nội", "Hồ Chí Minh", "TP. Hồ Chí Minh"],
 };
 
 export function calculateShippingFee(

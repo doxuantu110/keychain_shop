@@ -362,7 +362,18 @@ const orderValidation = {
   }
 };
 
-const shippingConfig = require('../../config/shipping.json');
+let shippingConfig = {
+  standardFee: 30000,
+  freeShippingThreshold: 300000,
+  useProvinceRates: false,
+  innerCityFee: 20000,
+  innerCityProvinces: ['Hà Nội', 'Hồ Chí Minh', 'TP. Hồ Chí Minh'],
+};
+try {
+  shippingConfig = { ...shippingConfig, ...require('../../config/shipping.json') };
+} catch {
+  // Use inline defaults if config/shipping.json is absent
+}
 
 const calculateShippingFeeWithConfig = (subtotal, province = '', config = shippingConfig) => {
   const numericSubtotal = Math.max(0, parseInt(subtotal, 10) || 0);

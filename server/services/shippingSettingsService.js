@@ -1,5 +1,20 @@
 const prisma = require("../utills/db");
-const defaultShippingConfig = require("../../config/shipping.json");
+
+let defaultShippingConfig = {
+  standardFee: 30000,
+  freeShippingThreshold: 300000,
+  useProvinceRates: false,
+  innerCityFee: 20000,
+  innerCityProvinces: ["Hà Nội", "Hồ Chí Minh", "TP. Hồ Chí Minh"],
+};
+try {
+  defaultShippingConfig = {
+    ...defaultShippingConfig,
+    ...require("../../config/shipping.json"),
+  };
+} catch {
+  // Use inline defaults if config/shipping.json is not present in deployment
+}
 
 const CACHE_TTL_MS = 5000;
 let cachedConfig = null;
