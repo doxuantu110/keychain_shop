@@ -1,0 +1,7 @@
+{
+  "standardFee": 30000,
+  "freeShippingThreshold": 300000,
+  "useProvinceRates": false,
+  "innerCityFee": 20000,
+  "innerCityProvinces": ["Hà Nội", "Hồ Chí Minh", "TP. Hồ Chí Minh"]
+}
