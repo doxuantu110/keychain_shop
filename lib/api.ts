@@ -18,6 +18,7 @@ function resolveAdminProxyUrl(endpoint: string, method: string, baseUrl: string)
       endpoint.startsWith('/api/categories') ||
       endpoint.startsWith('/api/merchants') ||
       endpoint.startsWith('/api/users') ||
+      endpoint.startsWith('/api/shipping-config') ||
       endpoint.startsWith('/api/bulk-upload'));
 
   if (typeof window !== 'undefined') {

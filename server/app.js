@@ -24,6 +24,7 @@ const merchantRouter = require('./routes/merchant'); // Add this line
 const bulkUploadRouter = require('./routes/bulkUpload');
 const eventsRouter = require('./routes/events');
 const modelAssetsRouter = require('./routes/modelAssets');
+const shippingConfigRouter = require('./routes/shippingConfig');
 var cors = require("cors");
 
 // Import logging middleware
@@ -175,6 +176,8 @@ app.use("/api/merchants", merchantRouter);
 app.use("/api/bulk-upload", bulkUploadRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/model-assets", modelAssetsRouter);
+app.use("/api/shipping-config", shippingConfigRouter);
+app.use("/api/admin/shipping-config", shippingConfigRouter);
 
 // Health check endpoint (no rate limiting)
 app.get('/health', (req, res) => {

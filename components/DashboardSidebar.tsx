@@ -2,7 +2,7 @@
 
 import React from "react";
 import { MdDashboard } from "react-icons/md";
-import { FaTable, FaRegUser, FaBagShopping, FaStore } from "react-icons/fa6";
+import { FaTable, FaRegUser, FaBagShopping, FaStore, FaTruckFast } from "react-icons/fa6";
 import { MdCategory } from "react-icons/md";
 import { FaFileUpload } from "react-icons/fa";
 import Link from "next/link";
@@ -19,6 +19,7 @@ const DashboardSidebar = () => {
     { label: "Danh Mục Sản Phẩm", href: "/admin/categories", icon: <MdCategory className="text-xl" /> },
     { label: "Người Dùng", href: "/admin/users", icon: <FaRegUser className="text-xl" /> },
     { label: "Xưởng / Merchant", href: "/admin/merchant", icon: <FaStore className="text-xl" /> },
+    { label: "Phí Vận Chuyển", href: "/admin/shipping", icon: <FaTruckFast className="text-xl" /> },
   ];
 
   return (
