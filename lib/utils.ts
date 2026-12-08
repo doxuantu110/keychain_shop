@@ -1,3 +1,9 @@
+export const SHOP_SOCIAL_LINKS = {
+  facebook: "https://www.facebook.com/profile.php?id=61596615960920",
+  shopee: "https://shopee.vn/thienphuckhang",
+  tiktok: "https://vt.tiktok.com/ZS9fNUmdjRK66-i9Wow/",
+} as const;
+
 export const categoryMenuList = [
   {
     id: 1,

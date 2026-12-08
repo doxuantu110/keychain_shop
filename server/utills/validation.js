@@ -362,15 +362,58 @@ const orderValidation = {
   }
 };
 
-// Shipping fee calculation service - Controlled 100% by backend
-const calculateShippingFee = (subtotal) => {
+let shippingConfig = {
+  standardFee: 30000,
+  freeShippingThreshold: 300000,
+  useProvinceRates: false,
+  innerCityFee: 20000,
+  innerCityProvinces: ['Hà Nội', 'Hồ Chí Minh', 'TP. Hồ Chí Minh'],
+};
+try {
+  shippingConfig = { ...shippingConfig, ...require('../../config/shipping.json') };
+} catch {
+  // Use inline defaults if config/shipping.json is absent
+}
+
+const calculateShippingFeeWithConfig = (subtotal, province = '', config = shippingConfig) => {
   const numericSubtotal = Math.max(0, parseInt(subtotal, 10) || 0);
-  // Free shipping policy for orders >= 300,000 VND
-  if (numericSubtotal >= 300000) {
+  const rawThreshold =
+    process.env.SHIPPING_FREE_THRESHOLD !== undefined
+      ? parseInt(process.env.SHIPPING_FREE_THRESHOLD, 10)
+      : Number(config?.freeShippingThreshold);
+  const freeThreshold = Number.isFinite(rawThreshold) ? rawThreshold : 300000;
+
+  const rawStandard =
+    process.env.SHIPPING_STANDARD_FEE !== undefined
+      ? parseInt(process.env.SHIPPING_STANDARD_FEE, 10)
+      : Number(config?.standardFee);
+  const standardFee = Number.isFinite(rawStandard) ? rawStandard : 30000;
+
+  if (numericSubtotal === 0) {
     return 0;
   }
-  // Standard shipping fee for orders under 300,000 VND
-  return 30000;
+  if (freeThreshold > 0 && numericSubtotal >= freeThreshold) {
+    return 0;
+  }
+
+  if (config?.useProvinceRates && province && Array.isArray(config.innerCityProvinces)) {
+    const normalized = String(province).trim().toLowerCase();
+    const isInnerCity = config.innerCityProvinces.some(
+      (p) => String(p).trim().toLowerCase() === normalized
+    );
+    if (isInnerCity) {
+      return Number.isFinite(Number(config.innerCityFee))
+        ? Number(config.innerCityFee)
+        : standardFee;
+    }
+  }
+
+  return standardFee;
+};
+
+// Shipping fee calculation service - Controlled 100% by backend (configured in config/shipping.json or env)
+const calculateShippingFee = (subtotal, province = '') => {
+  return calculateShippingFeeWithConfig(subtotal, province, shippingConfig);
 };
 
 // Validate order items array
@@ -621,5 +664,6 @@ module.exports = {
   validateOrderData,
   validateOrderItems,
   validatePaymentData,
-  calculateShippingFee
+  calculateShippingFee,
+  calculateShippingFeeWithConfig
 };

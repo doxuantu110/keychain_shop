@@ -261,7 +261,12 @@ const forgotPassword = asyncHandler(async (request, response) => {
 
   if (user) {
     const token = createPasswordResetToken(user);
-    const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
+    const frontendUrl = (
+      process.env.FRONTEND_URL ||
+      (process.env.NODE_ENV === "production"
+        ? "https://craft3d.azurewebsites.net"
+        : "http://localhost:3000")
+    ).replace(/\/+$/, "");
     const resetLink = `${frontendUrl}/reset-password?token=${encodeURIComponent(token)}`;
     const displayName = user.name
       ? (user.lastname ? `${user.lastname} ${user.name}`.trim() : user.name)

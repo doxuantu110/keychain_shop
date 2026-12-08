@@ -22,6 +22,9 @@ const orderProductRouter = require('./routes/customer_order_product');
 const notificationsRouter = require('./routes/notifications');
 const merchantRouter = require('./routes/merchant'); // Add this line
 const bulkUploadRouter = require('./routes/bulkUpload');
+const eventsRouter = require('./routes/events');
+const modelAssetsRouter = require('./routes/modelAssets');
+const shippingConfigRouter = require('./routes/shippingConfig');
 var cors = require("cors");
 
 // Import logging middleware
@@ -56,7 +59,7 @@ app.use((req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
   next();
 });
 
@@ -78,6 +81,8 @@ app.use(errorLogger);
 const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:3001',
+  'https://craft3d.azurewebsites.net',
+  'https://craft3d-web-23520973-evfhdga2cydbdrd8.eastasia-01.azurewebsites.net',
   process.env.NEXTAUTH_URL,
   process.env.FRONTEND_URL,
 ].filter(Boolean); // Remove undefined values
@@ -135,6 +140,7 @@ app.use("/api/orders", orderLimiter);
 app.use("/api/order-product", orderLimiter);
 app.use("/api/images", uploadLimiter);
 app.use("/api/main-image", uploadLimiter);
+app.use("/api/model-assets", uploadLimiter);
 // app.use("/api/wishlist", wishlistLimiter);
 // app.use("/api/products", productLimiter);
 // app.use("/api/merchants", productLimiter);
@@ -160,6 +166,7 @@ app.use("/api/admin/images", productImagesRouter);
 app.use("/api/admin/categories", categoryRouter);
 app.use("/api/admin/merchants", merchantRouter);
 app.use("/api/admin/users", userRouter);
+app.use("/api/admin/variants", variantsRouter);
 app.use("/api/admin/bulk-upload", bulkUploadRouter);
 app.use("/api/payments", paymentsRouter);
 app.use('/api/order-product', orderProductRouter);
@@ -169,6 +176,10 @@ app.use("/api/variants", variantsRouter);
 app.use("/api/notifications", notificationsRouter);
 app.use("/api/merchants", merchantRouter); 
 app.use("/api/bulk-upload", bulkUploadRouter);
+app.use("/api/events", eventsRouter);
+app.use("/api/model-assets", modelAssetsRouter);
+app.use("/api/shipping-config", shippingConfigRouter);
+app.use("/api/admin/shipping-config", shippingConfigRouter);
 
 // Health check endpoint (no rate limiting)
 app.get('/health', (req, res) => {

@@ -2,8 +2,13 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { FaCube, FaMagnifyingGlassPlus, FaXmark } from "react-icons/fa6";
+import { FaMagnifyingGlassPlus, FaXmark, FaRulerCombined, FaCube, FaCamera } from "react-icons/fa6";
 import { ProductImage, ProductVariant } from "@/types/product";
+import {
+  isUppercaseEngravingFont,
+  resolveEngravingFontFamily,
+} from "@/lib/customFontStyles";
+import VirtualTryOnModal from "./VirtualTryOnModal";
 
 const DEFAULT_FALLBACK_IMAGE = "/images/products/keychain-the-bai-front-back.jpg";
 
@@ -64,26 +69,51 @@ function buildDisplayItem(src: string, alt?: string | null, index = 0): GalleryD
 }
 
 interface ProductGalleryProps {
+  productId?: string;
   mainImage: string;
   images: ProductImage[];
   title: string;
   arEnabled?: boolean;
+  glbUrl?: string | null;
+  usdzUrl?: string | null;
   selectedVariant?: ProductVariant | null;
+  variants?: ProductVariant[];
+  customText?: string;
+  customFont?: string;
 }
 
 const ProductGallery: React.FC<ProductGalleryProps> = ({
+  productId,
   mainImage,
   images = [],
   title,
   arEnabled = true,
+  glbUrl = null,
+  usdzUrl = null,
   selectedVariant = null,
+  variants = [],
+  customText = "",
+  customFont = "",
 }) => {
   const uniqueImages = useMemo<GalleryDisplayItem[]>(() => {
     const safeImages = Array.isArray(images) ? images : [];
     const generalImages = sortProductImages(safeImages.filter((img) => !img.variantId));
-    const variantImages = selectedVariant
+
+    let variantImages = selectedVariant
       ? sortProductImages(safeImages.filter((img) => img.variantId === selectedVariant.id))
       : [];
+
+    // Fallback: if selected size has no direct image, match images from another size of the same color/type
+    if (selectedVariant && variantImages.length === 0 && selectedVariant.color) {
+      const sameColorVariantIds = new Set(
+        variants
+          .filter((v) => v.color && v.color.toLowerCase() === selectedVariant.color!.toLowerCase())
+          .map((v) => v.id)
+      );
+      variantImages = sortProductImages(
+        safeImages.filter((img) => img.variantId && sameColorVariantIds.has(img.variantId))
+      );
+    }
 
     const sourceList: GalleryDisplayItem[] = [];
 
@@ -109,7 +139,7 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
     return sourceList.filter(
       (item, index, self) => index === self.findIndex((t) => t.src === item.src)
     );
-  }, [images, mainImage, selectedVariant, title]);
+  }, [images, mainImage, selectedVariant, variants, title]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
@@ -155,16 +185,44 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
           <FaMagnifyingGlassPlus />
         </button>
 
-        {/* Nút Trải nghiệm AR 3D */}
-        {arEnabled && (
+        {/* Nút So sánh kích thước / Ướm thử AR */}
+        {(arEnabled || glbUrl || usdzUrl) && (
           <button
             type="button"
             onClick={() => setIsArModalOpen(true)}
-            className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E2229]/90 backdrop-blur-sm text-white text-xs font-semibold hover:bg-[#E06D53] shadow-md transition-all cursor-pointer"
+            className="absolute top-4 right-4 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E2229]/95 backdrop-blur-sm text-white text-xs font-bold hover:bg-[#E06D53] shadow-lg transition-all cursor-pointer"
           >
-            <FaCube className="text-[#E06D53] text-[11px]" />
-            <span>Trải nghiệm 3D / AR</span>
+            {glbUrl || usdzUrl ? (
+              <>
+                <FaCube className="text-[#E06D53] text-xs" />
+                <span>Ướm thử AR & 3D</span>
+              </>
+            ) : (
+              <>
+                <FaCamera className="text-[#E06D53] text-xs" />
+                <span>Ướm thử Camera</span>
+              </>
+            )}
           </button>
+        )}
+
+        {/* Live Engraving Preview Pill trên ảnh chính */}
+        {customText.trim() && (
+          <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-10 pointer-events-none max-w-[85%]">
+            <div className="px-4 py-1.5 rounded-xl bg-[#1E2229]/90 backdrop-blur-md border border-white/20 shadow-lg text-center">
+              <span className="text-[9px] uppercase tracking-widest text-[#E06D53] font-bold block">
+                Bản xem trước chữ khắc
+              </span>
+              <span
+                style={{ fontFamily: resolveEngravingFontFamily(customFont) }}
+                className={`text-sm sm:text-base font-bold text-white tracking-wide truncate block ${
+                  isUppercaseEngravingFont(customFont) ? "uppercase" : ""
+                }`}
+              >
+                {customText}
+              </span>
+            </div>
+          </div>
         )}
 
         {/* Chú thích ảnh phía dưới */}
@@ -185,11 +243,10 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
                 key={`${img.src}-${idx}`}
                 type="button"
                 onClick={() => setActiveIndex(idx)}
-                className={`relative w-20 h-24 sm:w-24 sm:h-28 rounded-2xl p-1.5 border-2 transition-all overflow-hidden flex flex-col items-center justify-between ${
-                  isActive
+                className={`relative w-20 h-24 sm:w-24 sm:h-28 rounded-2xl p-1.5 border-2 transition-all overflow-hidden flex flex-col items-center justify-between ${isActive
                     ? "border-[#E06D53] bg-white shadow-md scale-105"
                     : "border-gray-200 bg-[#FAF9F6] opacity-75 hover:opacity-100 hover:border-gray-300"
-                }`}
+                  }`}
                 aria-label={img.label}
               >
                 <div className="relative w-full h-16 sm:h-20 flex items-center justify-center">
@@ -243,52 +300,42 @@ const ProductGallery: React.FC<ProductGalleryProps> = ({
         </div>
       )}
 
-      {/* AR / 3D PREVIEW MODAL */}
-      {isArModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative border border-gray-100">
-            <button
-              type="button"
-              onClick={() => setIsArModalOpen(false)}
-              className="absolute top-5 right-5 text-gray-400 hover:text-black text-xl transition-colors"
-              aria-label="Đóng"
-            >
-              <FaXmark />
-            </button>
-
-            <div className="flex items-center gap-3 mb-4">
-              <span className="w-12 h-12 rounded-2xl bg-[#FDF2EE] text-[#E06D53] flex items-center justify-center text-xl shadow-xs">
-                <FaCube />
-              </span>
-              <div>
-                <h3 className="font-extrabold text-lg text-[#1E2229]">
-                  Trải Nghiệm 3D / AR Thực Tế
-                </h3>
-                <span className="text-xs text-gray-500">{title}</span>
-              </div>
-            </div>
-
-            <div className="space-y-3 text-xs text-gray-600 leading-relaxed bg-[#FAF9F6] p-4 rounded-2xl border border-gray-200">
-              <p>
-                <strong className="text-[#1E2229]">Bản vẽ CAD 3D:</strong> Bạn có thể kiểm tra trực tiếp các góc độ sản phẩm trong bộ sưu tập ảnh.
-              </p>
-              <p>
-                <strong className="text-[#1E2229]">Hỗ trợ WebXR & Quick Look:</strong> Hệ thống đã sẵn sàng cổng tích hợp asset 3D định dạng <code>.glb</code> (cho Android Scene Viewer) và <code>.usdz</code> (cho iOS AR Quick Look).
-              </p>
-            </div>
-
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsArModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl bg-[#1E2229] text-white text-xs font-semibold hover:bg-[#E06D53] transition-colors"
-              >
-                Đã hiểu
-              </button>
-            </div>
-          </div>
+      {/* NÚT MÔ PHỎNG KÍCH THƯỚC & AR NGAY DƯỚI THUMBNAIL */}
+      {(arEnabled || glbUrl || usdzUrl) && (
+        <div className="mt-4 w-full">
+          <button
+            type="button"
+            onClick={() => setIsArModalOpen(true)}
+            className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-[#1E2229] to-[#2C323D] hover:from-[#E06D53] hover:to-[#c95b42] text-white text-xs sm:text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2.5 cursor-pointer"
+          >
+            {glbUrl || usdzUrl ? (
+              <>
+                <FaCube className="text-base text-[#E06D53]" />
+                <span>Ướm thử Camera / Xem 3D AR thực tế</span>
+              </>
+            ) : (
+              <>
+                <FaRulerCombined className="text-base text-[#E06D53]" />
+                <span>Ướm thử Camera & So sánh kích thước 6 / 8 / 10cm</span>
+              </>
+            )}
+          </button>
         </div>
       )}
+
+      {/* VIRTUAL TRY-ON / AR & MÔ PHỎNG KÍCH THƯỚC MODAL */}
+      <VirtualTryOnModal
+        isOpen={isArModalOpen}
+        onClose={() => setIsArModalOpen(false)}
+        productId={productId}
+        productTitle={title}
+        productImage={getDisplaySrc(currentImage.src)}
+        glbUrl={glbUrl}
+        usdzUrl={usdzUrl}
+        selectedVariant={selectedVariant}
+        customText={customText}
+        customFont={customFont}
+      />
     </div>
   );
 };

@@ -10,6 +10,10 @@ import toast from "react-hot-toast";
 import { CustomFontOption, Product, ProductVariant } from "@/types/product";
 import { formatVND } from "@/types/cart";
 import {
+  isUppercaseEngravingFont,
+  resolveEngravingFontFamily,
+} from "@/lib/customFontStyles";
+import {
   FaCheck,
   FaClock,
   FaXmark,
@@ -41,12 +45,14 @@ interface Props {
   product: Product;
   selectedVariant?: ProductVariant | null;
   onVariantChange?: (variant: ProductVariant | null) => void;
+  onCustomizationChange?: (data: { customText: string; customFont: string }) => void;
 }
 
 const SingleProductDynamicFields: React.FC<Props> = ({
   product,
   selectedVariant: controlledVariant,
   onVariantChange,
+  onCustomizationChange,
 }) => {
   const router = useRouter();
   const { status: sessionStatus } = useSession();
@@ -55,6 +61,30 @@ const SingleProductDynamicFields: React.FC<Props> = ({
   const activeVariants = useMemo(() => {
     return (product.variants || []).filter((v) => v.isActive);
   }, [product.variants]);
+
+  const distinctColors = useMemo(() => {
+    const map = new Map<string, { color: string; thumb: string | null }>();
+    const allImages = product.images || [];
+    for (const v of activeVariants) {
+      const c = v.color?.trim();
+      if (!c) continue;
+      if (!map.has(c)) {
+        const matchedImg = allImages.find((img) => img.variantId === v.id)?.image || null;
+        map.set(c, { color: c, thumb: matchedImg });
+      } else if (!map.get(c)!.thumb) {
+        const matchedImg = allImages.find((img) => img.variantId === v.id)?.image || null;
+        if (matchedImg) {
+          map.get(c)!.thumb = matchedImg;
+        }
+      }
+    }
+    return Array.from(map.values());
+  }, [activeVariants, product.images]);
+
+  const hasMultiTypes = distinctColors.length > 1;
+  const [selectedColorType, setSelectedColorType] = useState<string>(
+    () => distinctColors[0]?.color || ""
+  );
 
   const [internalVariant, setInternalVariant] = useState<ProductVariant | null>(null);
   const isControlled = onVariantChange !== undefined;
@@ -78,12 +108,32 @@ const SingleProductDynamicFields: React.FC<Props> = ({
     }
   }, [activeVariants, selectedVariant, setSelectedVariant]);
 
+  // Đồng bộ khi người dùng bấm "Chọn kích thước 6cm / 8cm / 10cm" từ cửa sổ Mô phỏng kích thước
+  useEffect(() => {
+    const handleSizeSelect = (e: Event) => {
+      const sizeId = (e as CustomEvent<{ sizeId: string }>).detail?.sizeId?.toLowerCase();
+      if (!sizeId) return;
+      const matched = activeVariants.find(
+        (v) =>
+          v.sizeLabel.toLowerCase().includes(sizeId) ||
+          v.variantKey.toLowerCase().includes(sizeId)
+      );
+      if (matched) {
+        setSelectedVariant(matched);
+        setQuantityCount(1);
+        toast.success(`Đã chọn kích thước ${matched.sizeLabel}`);
+      }
+    };
+    window.addEventListener("craft3d:select-size", handleSizeSelect);
+    return () => window.removeEventListener("craft3d:select-size", handleSizeSelect);
+  }, [activeVariants, setSelectedVariant]);
+
   const allowCustomQr = product.allowCustomQr !== false; // default true for legacy products
   const allowCustomImage = product.allowCustomImage === true; // default false
   const estimatedDays =
     typeof product.estimatedDays === "number" &&
-    Number.isInteger(product.estimatedDays) &&
-    product.estimatedDays >= 1
+      Number.isInteger(product.estimatedDays) &&
+      product.estimatedDays >= 1
       ? product.estimatedDays
       : 2;
 
@@ -106,6 +156,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
   const [showQrInput, setShowQrInput] = useState<boolean>(false);
   const [customImageUrl, setCustomImageUrl] = useState<string>("");
   const [isUploadingCustomImage, setIsUploadingCustomImage] = useState<boolean>(false);
+
+  useEffect(() => {
+    onCustomizationChange?.({ customText, customFont });
+  }, [customText, customFont, onCustomizationChange]);
 
   const handleCustomerImageUpload = async (file: File) => {
     if (sessionStatus !== "authenticated") {
@@ -282,8 +336,103 @@ const SingleProductDynamicFields: React.FC<Props> = ({
         </span>
       </div>
 
-      {/* 2. CHỌN BIẾN THỂ / KÍCH THƯỚC */}
-      {activeVariants.length > 0 && (
+      {/* 2. CHỌN BIẾN THỂ / LOẠI MẪU & KÍCH THƯỚC */}
+      {activeVariants.length > 0 && hasMultiTypes ? (
+        <div className="flex flex-col gap-y-4">
+          {/* Bước 1: Chọn Loại / Mẫu thẻ bài */}
+          <div className="flex flex-col gap-y-2">
+            <label className="text-xs sm:text-sm font-bold text-[#1E2229]">
+              1. Chọn mẫu / loại ({distinctColors.length} mẫu):
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {distinctColors.map(({ color, thumb }) => {
+                const isTypeActive =
+                  (selectedVariant?.color || selectedColorType) === color;
+                const thumbSrc = thumb || product.mainImage;
+                return (
+                  <button
+                    key={color}
+                    type="button"
+                    onClick={() => {
+                      setSelectedColorType(color);
+                      const matchingVariants = activeVariants.filter(
+                        (v) => v.color?.trim() === color
+                      );
+                      const sameSize = selectedVariant
+                        ? matchingVariants.find((v) => v.sizeLabel === selectedVariant.sizeLabel)
+                        : null;
+                      setSelectedVariant(sameSize || matchingVariants[0] || null);
+                      setQuantityCount(1);
+                    }}
+                    className={`flex flex-col items-center p-2 rounded-xl border text-center transition-all cursor-pointer ${
+                      isTypeActive
+                        ? "border-[#E06D53] bg-[#FDF2EE] ring-2 ring-[#E06D53]/40 shadow-sm"
+                        : "border-gray-200 hover:border-gray-300 bg-white"
+                    }`}
+                  >
+                    {thumbSrc && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={thumbSrc.startsWith("/") || thumbSrc.startsWith("http") ? thumbSrc : `/${thumbSrc}`}
+                        alt={color}
+                        className="w-14 h-14 object-contain rounded-lg mb-1.5 bg-[#FAF9F6] p-1"
+                      />
+                    )}
+                    <span className="font-bold text-xs text-[#1E2229] line-clamp-2">
+                      {color}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bước 2: Chọn Kích thước (Size) cho mẫu đã chọn */}
+          <div className="flex flex-col gap-y-2">
+            <label className="text-xs sm:text-sm font-bold text-[#1E2229]">
+              2. Chọn kích thước hoàn chỉnh:
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {activeVariants
+                .filter((v) => v.color?.trim() === (selectedVariant?.color?.trim() || selectedColorType))
+                .map((variant) => {
+                  const isSelected = selectedVariant?.id === variant.id;
+                  const isVarOutOfStock = !variant.allowPreorder && variant.stock <= 0;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedVariant(isSelected ? null : variant);
+                        setQuantityCount(1);
+                      }}
+                      className={`relative flex flex-col p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        isSelected
+                          ? "border-[#E06D53] bg-[#FDF2EE] ring-2 ring-[#E06D53]/40 shadow-sm"
+                          : "border-gray-200 hover:border-gray-300 bg-white"
+                      } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
+                    >
+                      <span className="font-bold text-sm text-[#1E2229]">{variant.sizeLabel}</span>
+                      {variant.material && (
+                        <span className="text-[11px] text-gray-500 truncate">{variant.material}</span>
+                      )}
+                      <span className="text-xs text-[#E06D53] font-extrabold mt-1">
+                        {formatVND(variant.price)}
+                      </span>
+                      <span className="text-[11px] text-gray-500 mt-0.5">
+                        {variant.allowPreorder && variant.stock <= 0
+                          ? "Đặt trước"
+                          : variant.stock > 0
+                            ? `Còn ${variant.stock}`
+                            : "Hết hàng"}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      ) : activeVariants.length > 0 && (
         <div className="flex flex-col gap-y-2.5">
           <label className="text-xs sm:text-sm font-bold text-[#1E2229]">
             Chọn kích thước / phiên bản:
@@ -301,11 +450,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
                     setSelectedVariant(isSelected ? null : variant);
                     setQuantityCount(1);
                   }}
-                  className={`relative flex flex-col p-3 rounded-xl border text-left transition-all ${
-                    isSelected
-                      ? "border-[#E06D53] bg-[#FDF2EE] ring-2 ring-[#E06D53]/40 shadow-sm"
-                      : "border-gray-200 hover:border-gray-300 bg-white"
-                  } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
+                  className={`relative flex flex-col p-3 rounded-xl border text-left transition-all ${isSelected
+                    ? "border-[#E06D53] bg-[#FDF2EE] ring-2 ring-[#E06D53]/40 shadow-sm"
+                    : "border-gray-200 hover:border-gray-300 bg-white"
+                    } ${isVarOutOfStock ? "opacity-60 bg-gray-50" : ""}`}
                 >
                   <span className="font-bold text-sm text-[#1E2229]">{variant.sizeLabel}</span>
                   {(variant.color || variant.material) && (
@@ -356,11 +504,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
               onChange={(e) => setCustomText(e.target.value)}
               placeholder="VD: HUY & LAN, ANH TUẤN..."
               maxLength={maxLen + 5}
-              className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all ${
-                isTextTooLong
-                  ? "border-rose-500 focus:ring-rose-500/20"
-                  : "border-gray-200 focus:border-[#E06D53] focus:ring-[#E06D53]/20"
-              }`}
+              className={`w-full px-3.5 py-2.5 text-sm rounded-xl border bg-white focus:outline-none focus:ring-2 transition-all ${isTextTooLong
+                ? "border-rose-500 focus:ring-rose-500/20"
+                : "border-gray-200 focus:border-[#E06D53] focus:ring-[#E06D53]/20"
+                }`}
             />
             {isTextTooLong && (
               <p className="text-xs text-rose-600 mt-1">
@@ -492,27 +639,47 @@ const SingleProductDynamicFields: React.FC<Props> = ({
 
           {/* MÔ PHỎNG XEM TRƯỚC */}
           <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-2">
-              Xem trước mô phỏng nội dung khắc:
-            </span>
-            <div className="h-20 bg-[#FAF9F6] rounded-xl border border-dashed border-gray-300 flex items-center justify-center p-3 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                Xem trước mô phỏng nội dung khắc:
+              </span>
+              <span className="text-[10px] font-semibold text-[#E06D53]">
+                {selectedVariant?.sizeLabel || "Tiêu chuẩn"}
+                {selectedVariant?.color ? ` • ${selectedVariant.color}` : ""}
+              </span>
+            </div>
+            <div className="min-h-[112px] bg-gradient-to-br from-[#1E2229] via-[#272D37] to-[#1A1D24] rounded-2xl border border-[#343B46] flex flex-col items-center justify-center p-4 relative overflow-hidden shadow-inner">
+              <div className="absolute top-2.5 left-3 text-[9px] font-mono text-gray-400 uppercase tracking-widest">
+                Craft3D Preview
+              </div>
               {customText.trim() ? (
-                <div className="text-center">
-                  <p className={`text-xl sm:text-2xl font-bold text-[#1E2229] ${selectedFontObj?.cssClass || "font-sans"} transition-all`}>
+                <div className="text-center px-6">
+                  <p
+                    style={{
+                      fontFamily: resolveEngravingFontFamily(customFont),
+                      textShadow: "0 2px 10px rgba(0, 0, 0, 0.45)",
+                    }}
+                    className={`text-2xl sm:text-3xl font-bold text-white tracking-wide transition-all break-words ${
+                      isUppercaseEngravingFont(customFont) ? "uppercase" : ""
+                    }`}
+                  >
                     {customText}
                   </p>
-                  <span className="text-[10px] text-gray-400 mt-0.5 block font-sans">
+                  <span className="text-[10px] text-gray-300 mt-1.5 block font-sans">
                     Font: {selectedFontObj?.name || customFont || "Mặc định"}
                   </span>
                 </div>
               ) : (
-                <span className="text-xs text-gray-400 italic font-sans">
-                  (Nhập nội dung ở trên để xem trước font chữ mô phỏng)
+                <span className="text-xs text-gray-400 italic font-sans text-center">
+                  (Nhập tên hoặc nội dung ở trên để xem trước ngay mẫu chữ khắc)
                 </span>
               )}
               {allowCustomQr && customQrUrl.trim() && (
-                <div className="absolute right-3 top-3 bottom-3 flex items-center justify-center bg-white px-2.5 rounded-lg border border-gray-200 shadow-xs">
-                  <FaQrcode className="text-xl text-[#1E2229]" />
+                <div
+                  className="absolute right-3 top-3 flex items-center justify-center bg-white p-1.5 rounded-lg border border-gray-200 shadow-xs"
+                  title="Có khắc kèm mã QR"
+                >
+                  <FaQrcode className="text-lg text-[#1E2229]" />
                 </div>
               )}
             </div>
@@ -552,11 +719,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
           type="button"
           onClick={() => handleAddToCart(false)}
           disabled={!isAvailable}
-          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center border-2 transition-all shadow-sm cursor-pointer ${
-            isAvailable
-              ? "border-[#1E2229] text-[#1E2229] hover:bg-[#1E2229] hover:text-white"
-              : "border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50"
-          }`}
+          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center border-2 transition-all shadow-sm cursor-pointer ${isAvailable
+            ? "border-[#1E2229] text-[#1E2229] hover:bg-[#1E2229] hover:text-white"
+            : "border-gray-200 text-gray-400 cursor-not-allowed bg-gray-50"
+            }`}
         >
           Thêm vào giỏ hàng
         </button>
@@ -565,11 +731,10 @@ const SingleProductDynamicFields: React.FC<Props> = ({
           type="button"
           onClick={() => handleAddToCart(true)}
           disabled={!isAvailable}
-          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center text-white transition-all shadow-md cursor-pointer ${
-            isAvailable
-              ? "bg-[#E06D53] hover:bg-[#C85A42] hover:translate-y-[-1px]"
-              : "bg-gray-300 cursor-not-allowed"
-          }`}
+          className={`flex-1 py-3.5 px-6 rounded-xl font-bold text-sm text-center text-white transition-all shadow-md cursor-pointer ${isAvailable
+            ? "bg-[#E06D53] hover:bg-[#C85A42] hover:translate-y-[-1px]"
+            : "bg-gray-300 cursor-not-allowed"
+            }`}
         >
           {isPreorder ? "Đặt trước ngay" : "Mua ngay"}
         </button>

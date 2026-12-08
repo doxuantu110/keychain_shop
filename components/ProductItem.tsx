@@ -31,7 +31,9 @@ const ProductItem: React.FC<ProductItemProps> = ({ product, isLarge = false }) =
             <Image
               src={
                 product.mainImage
-                  ? product.mainImage.startsWith("/")
+                  ? product.mainImage.startsWith("/") ||
+                    product.mainImage.startsWith("http://") ||
+                    product.mainImage.startsWith("https://")
                     ? product.mainImage
                     : `/${product.mainImage}`
                   : "/images/products/keychain-the-bai-front-back.jpg"

@@ -85,7 +85,9 @@ export const CartModule = () => {
                       height={112}
                       src={
                         product.image
-                          ? product.image.startsWith("/")
+                          ? product.image.startsWith("/") ||
+                            product.image.startsWith("http://") ||
+                            product.image.startsWith("https://")
                             ? product.image
                             : `/${product.image}`
                           : "/images/products/keychain-the-bai-front-back.jpg"

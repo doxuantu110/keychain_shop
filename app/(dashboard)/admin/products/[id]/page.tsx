@@ -4,6 +4,7 @@ import AdminProductCustomizationFields, {
   ProductCustomizationConfig,
   validateCustomizationConfig,
 } from "@/components/AdminProductCustomizationFields";
+import AdminArModelFields from "@/components/AdminArModelFields";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,7 +40,7 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
 
   // Image management states
   const [selectedVariantFilter, setSelectedVariantFilter] = useState<string>("ALL");
-  const [newImageFile, setNewImageFile] = useState<File | null>(null);
+  const [newImageFiles, setNewImageFiles] = useState<File[]>([]);
   const [newImagePath, setNewImagePath] = useState("");
   const [newImageAlt, setNewImageAlt] = useState("");
   const [newImageSortOrder, setNewImageSortOrder] = useState<number>(0);
@@ -48,6 +49,16 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
   const [isUploadingGallery, setIsUploadingGallery] = useState(false);
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [savingImageId, setSavingImageId] = useState<string | null>(null);
+
+  // Variant creation states
+  const [newVarColor, setNewVarColor] = useState("");
+  const [newVarSize, setNewVarSize] = useState("8cm");
+  const [newVarMaterial, setNewVarMaterial] = useState("PLA / Nhựa in 3D");
+  const [newVarPrice, setNewVarPrice] = useState<number>(59000);
+  const [newVarStock, setNewVarStock] = useState<number>(10);
+  const [newVarPreorder, setNewVarPreorder] = useState<boolean>(true);
+  const [isCreatingVariant, setIsCreatingVariant] = useState(false);
+  const [savingVariantId, setSavingVariantId] = useState<string | null>(null);
 
   const router = useRouter();
 
@@ -205,41 +216,124 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
     }
   };
 
+  const handleCreateVariant = async () => {
+    if (!newVarSize.trim()) {
+      toast.error("Vui lòng nhập kích thước biến thể (VD: 6cm, 8cm, 10cm)");
+      return;
+    }
+    setIsCreatingVariant(true);
+    try {
+      const res = await apiClient.post("/api/variants", {
+        productId: id,
+        sizeLabel: newVarSize.trim(),
+        color: newVarColor.trim() || null,
+        material: newVarMaterial.trim() || null,
+        price: newVarPrice,
+        stock: newVarStock,
+        allowPreorder: newVarPreorder,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Không thể tạo biến thể");
+      }
+      toast.success("Đã thêm biến thể mới!");
+      setNewVarColor("");
+      await fetchProductData();
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi tạo biến thể");
+    } finally {
+      setIsCreatingVariant(false);
+    }
+  };
+
+  const handleUpdateVariant = async (variant: ProductVariant) => {
+    if (!variant.sizeLabel?.trim()) {
+      toast.error("Kích thước không được để trống");
+      return;
+    }
+    setSavingVariantId(variant.id);
+    try {
+      const res = await apiClient.put(`/api/variants/${variant.id}`, {
+        sizeLabel: variant.sizeLabel.trim(),
+        color: variant.color?.trim() || null,
+        material: variant.material?.trim() || null,
+        sku: variant.sku?.trim() || undefined,
+        price: variant.price,
+        stock: variant.stock,
+        allowPreorder: variant.allowPreorder,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Không thể cập nhật biến thể");
+      }
+      toast.success(`Đã cập nhật biến thể ${variant.sizeLabel}`);
+      await fetchProductData();
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi cập nhật biến thể");
+    } finally {
+      setSavingVariantId(null);
+    }
+  };
+
+  const handleDeleteVariant = async (variantId: string) => {
+    if (!confirm("Xóa biến thể này?")) return;
+    try {
+      const res = await apiClient.delete(`/api/variants/${variantId}`);
+      if (res.status !== 204 && !res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Không thể xóa biến thể");
+      }
+      toast.success("Đã xóa biến thể");
+      await fetchProductData();
+    } catch (err: any) {
+      toast.error(err?.message || "Lỗi xóa biến thể");
+    }
+  };
+
   const handleAddGalleryImage = async () => {
     if (isUploadingGallery) return;
-    if (!newImageFile && !newImagePath.trim()) {
-      toast.error("Vui lòng chọn file ảnh hoặc nhập đường dẫn ảnh");
+    if (newImageFiles.length === 0 && !newImagePath.trim()) {
+      toast.error("Vui lòng chọn ít nhất 1 file ảnh hoặc nhập đường dẫn ảnh");
       return;
     }
 
     setIsUploadingGallery(true);
     try {
-      let imagePath = newImagePath.trim();
-      if (newImageFile) {
-        const formData = new FormData();
-        formData.append("uploadedFile", newImageFile);
-        const uploadRes = await apiClient.uploadFormData("/api/main-image", formData);
-        imagePath = uploadRes.url || uploadRes.key || "";
-        if (!imagePath) {
-          throw new Error("Server did not return uploaded image URL");
+      const pathsToSave: string[] = [];
+
+      if (newImageFiles.length > 0) {
+        for (const file of newImageFiles) {
+          const formData = new FormData();
+          formData.append("uploadedFile", file);
+          const uploadRes = await apiClient.uploadFormData("/api/main-image", formData);
+          const uploadedPath = uploadRes.url || uploadRes.key || "";
+          if (!uploadedPath) {
+            throw new Error(`Không nhận được URL cho ảnh ${file.name}`);
+          }
+          pathsToSave.push(uploadedPath);
+        }
+      } else if (newImagePath.trim()) {
+        pathsToSave.push(newImagePath.trim());
+      }
+
+      const baseOrder = Number.isInteger(newImageSortOrder) && newImageSortOrder >= 0 ? newImageSortOrder : 0;
+      for (let i = 0; i < pathsToSave.length; i++) {
+        const createRes = await apiClient.post("/api/images", {
+          productID: id,
+          variantId: newImageVariantId || null,
+          image: pathsToSave[i],
+          alt: newImageAlt.trim() || null,
+          sortOrder: baseOrder + i,
+        });
+
+        if (!createRes.ok) {
+          const err = await createRes.json().catch(() => ({}));
+          throw new Error(err.error || "Không thể lưu bản ghi ảnh");
         }
       }
 
-      const createRes = await apiClient.post("/api/images", {
-        productID: id,
-        variantId: newImageVariantId || null,
-        image: imagePath,
-        alt: newImageAlt.trim() || null,
-        sortOrder: Number.isInteger(newImageSortOrder) && newImageSortOrder >= 0 ? newImageSortOrder : 0,
-      });
-
-      if (!createRes.ok) {
-        const err = await createRes.json().catch(() => ({}));
-        throw new Error(err.error || "Không thể lưu bản ghi ảnh");
-      }
-
-      toast.success("Đã thêm ảnh sản phẩm");
-      setNewImageFile(null);
+      toast.success(`Đã thêm ${pathsToSave.length} ảnh vào thư viện!`);
+      setNewImageFiles([]);
       setNewImagePath("");
       setNewImageAlt("");
       setNewImageSortOrder(0);
@@ -483,34 +577,242 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
                 <thead>
                   <tr className="text-xs text-gray-500 uppercase">
                     <th>Kích thước</th>
-                    <th>Màu / Chất liệu</th>
+                    <th>Loại / Màu</th>
+                    <th>Chất liệu</th>
                     <th>SKU</th>
-                    <th>Giá bán</th>
+                    <th>Giá bán (VND)</th>
                     <th>Tồn kho</th>
                     <th>Đặt trước</th>
+                    <th>Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="text-xs">
-                  {variants.map((v) => (
-                    <tr key={v.id}>
-                      <td className="font-bold text-[#1E2229]">{v.sizeLabel}</td>
-                      <td>{[v.color, v.material].filter(Boolean).join(" • ") || "—"}</td>
-                      <td className="font-mono text-gray-500">{v.sku}</td>
-                      <td className="font-bold text-[#E06D53]">{formatVND(v.price)}</td>
-                      <td>{v.stock}</td>
-                      <td>{v.allowPreorder ? "Có" : "Không"}</td>
-                    </tr>
-                  ))}
+                  {variants.map((v) => {
+                    const isSavingVar = savingVariantId === v.id;
+                    return (
+                      <tr key={v.id}>
+                        <td>
+                          <input
+                            type="text"
+                            className="input input-bordered input-xs w-32 bg-[#FAF9F6] font-bold text-[#1E2229]"
+                            value={v.sizeLabel}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, sizeLabel: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            placeholder="Loại / Màu..."
+                            className="input input-bordered input-xs w-36 bg-[#FAF9F6]"
+                            value={v.color || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, color: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            placeholder="Chất liệu..."
+                            className="input input-bordered input-xs w-32 bg-[#FAF9F6]"
+                            value={v.material || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, material: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="text"
+                            className="input input-bordered input-xs w-36 bg-[#FAF9F6] font-mono text-[11px]"
+                            value={v.sku}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, sku: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            className="input input-bordered input-xs w-24 bg-[#FAF9F6] font-bold text-[#E06D53]"
+                            value={v.price}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 0;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, price: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            min={0}
+                            className="input input-bordered input-xs w-16 bg-[#FAF9F6]"
+                            value={v.stock}
+                            onChange={(e) => {
+                              const val = parseInt(e.target.value, 10) || 0;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, stock: val } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="checkbox"
+                            className="checkbox checkbox-xs"
+                            checked={Boolean(v.allowPreorder)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setVariants((prev) =>
+                                prev.map((item) =>
+                                  item.id === v.id ? { ...item, allowPreorder: checked } : item
+                                )
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={isSavingVar}
+                              onClick={() => handleUpdateVariant(v)}
+                              className="btn btn-xs btn-info text-white"
+                            >
+                              {isSavingVar ? "..." : "Lưu"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSavingVar}
+                              onClick={() => handleDeleteVariant(v.id)}
+                              className="btn btn-xs btn-ghost text-rose-600 hover:bg-rose-50"
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
+
+          {/* Form thêm biến thể mới */}
+          <div className="bg-[#FAF9F6] p-4 rounded-2xl border border-gray-200 space-y-3">
+            <h3 className="text-xs font-bold text-[#1E2229]">
+              + Thêm biến thể mới (Loại/Mẫu con &amp; Kích thước)
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-gray-600 mb-1">
+                  Loại / Mẫu (VD: Thanh Long)
+                </label>
+                <input
+                  type="text"
+                  placeholder="VD: Thanh Long"
+                  className="input input-bordered input-xs w-full bg-white"
+                  value={newVarColor}
+                  onChange={(e) => setNewVarColor(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-gray-600 mb-1">Kích thước *</label>
+                <input
+                  type="text"
+                  placeholder="VD: 8cm"
+                  className="input input-bordered input-xs w-full bg-white"
+                  value={newVarSize}
+                  onChange={(e) => setNewVarSize(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-gray-600 mb-1">Chất liệu</label>
+                <input
+                  type="text"
+                  placeholder="PLA / Mica"
+                  className="input input-bordered input-xs w-full bg-white"
+                  value={newVarMaterial}
+                  onChange={(e) => setNewVarMaterial(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-gray-600 mb-1">Giá bán (VND) *</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input input-bordered input-xs w-full bg-white"
+                  value={newVarPrice}
+                  onChange={(e) => setNewVarPrice(parseInt(e.target.value, 10) || 0)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-gray-600 mb-1">Tồn kho</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input input-bordered input-xs w-full bg-white"
+                  value={newVarStock}
+                  onChange={(e) => setNewVarStock(parseInt(e.target.value, 10) || 0)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="inline-flex items-center gap-2 cursor-pointer text-xs text-gray-700">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-xs"
+                  checked={newVarPreorder}
+                  onChange={(e) => setNewVarPreorder(e.target.checked)}
+                />
+                <span>Cho phép đặt trước (Made-to-order)</span>
+              </label>
+              <button
+                type="button"
+                disabled={isCreatingVariant}
+                onClick={handleCreateVariant}
+                className="btn btn-xs btn-neutral"
+              >
+                {isCreatingVariant ? "Đang thêm..." : "+ Thêm biến thể"}
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* 3. Cấu hình tùy biến & 3D/AR */}
         <div className="bg-white rounded-3xl border border-[#E7E5E4] p-6 sm:p-8 shadow-sm space-y-5">
           <h2 className="text-base font-bold text-[#1E2229] border-b border-gray-100 pb-3">
-            3. Cấu hình khắc tên, tùy biến &amp; 3D/AR
+            3. Cấu hình khắc tên &amp; tùy biến
           </h2>
           <div className="flex flex-wrap items-center gap-6">
             <label className="flex items-center gap-2 cursor-pointer">
@@ -538,42 +840,6 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
                       ? { ...product, maxCustomTextLength: parseInt(e.target.value, 10) || 30 }
                       : null
                   )
-                }
-              />
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-sm"
-                checked={Boolean(product?.arEnabled)}
-                onChange={(e) =>
-                  setProduct(product ? { ...product, arEnabled: e.target.checked } : null)
-                }
-              />
-              <span className="text-sm font-medium">Bật 3D / AR</span>
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">URL file .GLB</label>
-              <input
-                type="text"
-                className="input input-bordered input-sm w-full bg-[#FAF9F6]"
-                value={product?.glbUrl || ""}
-                onChange={(e) =>
-                  setProduct(product ? { ...product, glbUrl: e.target.value } : null)
-                }
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">URL file .USDZ</label>
-              <input
-                type="text"
-                className="input input-bordered input-sm w-full bg-[#FAF9F6]"
-                value={product?.usdzUrl || ""}
-                onChange={(e) =>
-                  setProduct(product ? { ...product, usdzUrl: e.target.value } : null)
                 }
               />
             </div>
@@ -607,14 +873,22 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
             <h3 className="text-sm font-bold text-[#1E2229]">+ Thêm ảnh mới</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-gray-600 block mb-1">Chọn file ảnh:</label>
+                <label className="text-xs text-gray-600 block mb-1">
+                  Chọn 1 hoặc nhiều file ảnh (hỗ trợ chọn nhiều ảnh cùng lúc):
+                </label>
                 <input
                   type="file"
+                  multiple
                   accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                   disabled={isUploadingGallery}
                   className="file-input file-input-bordered file-input-sm w-full bg-white"
-                  onChange={(e) => setNewImageFile(e.target.files?.[0] || null)}
+                  onChange={(e) => setNewImageFiles(Array.from(e.target.files || []))}
                 />
+                {newImageFiles.length > 0 && (
+                  <span className="text-[11px] font-semibold text-[#E06D53] mt-1 block">
+                    Đã chọn {newImageFiles.length} ảnh
+                  </span>
+                )}
               </div>
               <div>
                 <label className="text-xs text-gray-600 block mb-1">Hoặc nhập URL/Path ảnh:</label>
@@ -765,6 +1039,16 @@ const DashboardProductDetails = ({ params }: DashboardProductDetailsProps) => {
             </div>
           )}
         </div>
+
+        {/* AR & 3D Assets (.glb / .usdz) */}
+        <AdminArModelFields
+          arEnabled={Boolean(product?.arEnabled)}
+          glbUrl={product?.glbUrl || ""}
+          usdzUrl={product?.usdzUrl || ""}
+          onChange={(next) =>
+            setProduct((prev) => (prev ? { ...prev, ...next } : prev))
+          }
+        />
 
         {/* Nút lưu & xóa */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

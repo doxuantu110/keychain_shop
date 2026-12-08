@@ -5,10 +5,11 @@ import { Product, ProductVariant } from "@/types/product";
 import ProductGallery from "@/components/ProductGallery";
 import SingleProductDynamicFields from "@/components/SingleProductDynamicFields";
 import { sanitize } from "@/lib/sanitize";
+import { SHOP_SOCIAL_LINKS } from "@/lib/utils";
 import {
   FaSquareFacebook,
-  FaSquareXTwitter,
-  FaSquarePinterest,
+  FaTiktok,
+  FaBagShopping,
   FaShieldHalved,
   FaTruckFast,
 } from "react-icons/fa6";
@@ -19,12 +20,16 @@ interface ProductDetailClientProps {
 
 const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) => {
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(null);
+  const [liveCustomization, setLiveCustomization] = useState<{
+    customText: string;
+    customFont: string;
+  }>({ customText: "", customFont: "" });
 
   const images = product.images || [];
   const estimatedDays =
     typeof product.estimatedDays === "number" &&
-    Number.isInteger(product.estimatedDays) &&
-    product.estimatedDays >= 1
+      Number.isInteger(product.estimatedDays) &&
+      product.estimatedDays >= 1
       ? product.estimatedDays
       : 2;
 
@@ -33,11 +38,17 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) =>
       {/* CỘT TRÁI: GALLERY ẢNH THEO BIẾN THỂ & AR/3D */}
       <div className="lg:col-span-6 flex flex-col items-center w-full">
         <ProductGallery
+          productId={product.id}
           mainImage={product.mainImage}
           images={images}
           title={sanitize(product.title)}
-          arEnabled={product.arEnabled}
+          arEnabled={Boolean(product.arEnabled || product.glbUrl || product.usdzUrl)}
+          glbUrl={product.glbUrl}
+          usdzUrl={product.usdzUrl}
           selectedVariant={selectedVariant}
+          variants={product.variants || []}
+          customText={liveCustomization.customText}
+          customFont={liveCustomization.customFont}
         />
 
         {/* Cam kết nhanh bên dưới ảnh */}
@@ -69,16 +80,47 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({ product }) =>
           product={product}
           selectedVariant={selectedVariant}
           onVariantChange={setSelectedVariant}
+          onCustomizationChange={setLiveCustomization}
         />
 
         {/* Thông tin bổ sung */}
         <div className="mt-4 pt-5 border-t border-gray-100 flex flex-col gap-y-3 text-xs text-gray-500">
-          <div className="flex items-center gap-x-3">
-            <span className="font-medium text-gray-700">Chia sẻ sản phẩm:</span>
-            <div className="flex items-center gap-x-2 text-xl text-gray-400">
-              <FaSquareFacebook className="hover:text-blue-600 transition-colors cursor-pointer" />
-              <FaSquareXTwitter className="hover:text-black transition-colors cursor-pointer" />
-              <FaSquarePinterest className="hover:text-rose-600 transition-colors cursor-pointer" />
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-medium text-gray-700">Kênh bán &amp; Mạng xã hội:</span>
+            <div className="flex items-center gap-2.5">
+              <a
+                href={SHOP_SOCIAL_LINKS.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Facebook"
+                aria-label="Facebook"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-gray-200 text-gray-700 hover:text-blue-600 hover:border-blue-300 transition-colors"
+              >
+                <FaSquareFacebook className="text-base text-[#1877F2]" />
+                <span>Facebook</span>
+              </a>
+              <a
+                href={product.shopeeUrl || SHOP_SOCIAL_LINKS.shopee}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Shopee"
+                aria-label="Shopee"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-gray-200 text-gray-700 hover:text-[#EE4D2D] hover:border-[#EE4D2D]/40 transition-colors"
+              >
+                <FaBagShopping className="text-sm text-[#EE4D2D]" />
+                <span>Shopee</span>
+              </a>
+              <a
+                href={product.tiktokUrl || SHOP_SOCIAL_LINKS.tiktok}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="TikTok"
+                aria-label="TikTok"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FAF9F6] border border-gray-200 text-gray-700 hover:text-black hover:border-gray-400 transition-colors"
+              >
+                <FaTiktok className="text-sm text-black" />
+                <span>TikTok</span>
+              </a>
             </div>
           </div>
           <p className="text-[11px] text-gray-500">

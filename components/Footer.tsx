@@ -2,8 +2,17 @@
 
 import Link from "next/link";
 import React from "react";
-import { navigation } from "@/lib/utils";
-import { FaCube, FaShieldHeart, FaTruckFast, FaArrowRight, FaRotateLeft } from "react-icons/fa6";
+import { navigation, SHOP_SOCIAL_LINKS } from "@/lib/utils";
+import {
+  FaCube,
+  FaShieldHeart,
+  FaTruckFast,
+  FaArrowRight,
+  FaRotateLeft,
+  FaFacebookF,
+  FaTiktok,
+  FaBagShopping,
+} from "react-icons/fa6";
 
 const Footer = () => {
   return (
@@ -66,6 +75,40 @@ const Footer = () => {
               </div>
               <p className="text-gray-300 font-medium mt-1">Hotline / Zalo: 0988.123.456</p>
               <p className="text-gray-400">Email: hotro@craft3d.vn</p>
+            </div>
+            {/* Mạng xã hội & Sàn TMĐT */}
+            <div className="flex items-center gap-2.5 mt-3">
+              <a
+                href={SHOP_SOCIAL_LINKS.facebook}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Facebook Craft3D"
+                title="Facebook"
+                className="w-9 h-9 rounded-xl bg-[#2D323C] hover:bg-[#1877F2] text-gray-200 hover:text-white flex items-center justify-center transition-colors"
+              >
+                <FaFacebookF className="text-sm" />
+              </a>
+              <a
+                href={SHOP_SOCIAL_LINKS.shopee}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Shopee Craft3D"
+                title="Shopee"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#2D323C] hover:bg-[#EE4D2D] text-gray-200 hover:text-white text-xs font-semibold transition-colors"
+              >
+                <FaBagShopping className="text-sm" />
+                <span>Shopee</span>
+              </a>
+              <a
+                href={SHOP_SOCIAL_LINKS.tiktok}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok Craft3D"
+                title="TikTok"
+                className="w-9 h-9 rounded-xl bg-[#2D323C] hover:bg-black text-gray-200 hover:text-white flex items-center justify-center transition-colors border border-transparent hover:border-gray-600"
+              >
+                <FaTiktok className="text-sm" />
+              </a>
             </div>
           </div>
 

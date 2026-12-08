@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    ...(process.env.NEXT_OUTPUT_STANDALONE === 'true' ? { output: 'standalone' } : {}),
     images: {
       remotePatterns: [
         { protocol: "https", hostname: "placehold.co", port: "" },
@@ -25,6 +26,10 @@ const nextConfig = {
             {
               key: 'X-XSS-Protection',
               value: '1; mode=block',
+            },
+            {
+              key: 'Permissions-Policy',
+              value: 'camera=(self), microphone=(), geolocation=()',
             },
           ],
         },

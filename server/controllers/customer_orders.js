@@ -1,5 +1,10 @@
 const prisma = require("../utills/db");
-const { validateOrderData, ValidationError, calculateShippingFee } = require("../utills/validation");
+const {
+  validateOrderData,
+  ValidationError,
+  calculateShippingFeeWithConfig,
+} = require("../utills/validation");
+const { getShippingConfig } = require("../services/shippingSettingsService");
 const { createOrderUpdateNotification } = require("../utills/notificationHelpers");
 const { extractIdempotencyKey, executeWithIdempotency } = require("../utills/idempotency");
 const { checkIsAdmin } = require("../middleware/auth");
@@ -309,8 +314,13 @@ async function createCustomerOrder(request, response) {
         });
       }
 
-      // Audit 3: Shipping Fee được tính toán tập trung ở backend
-      const shippingFee = calculateShippingFee(calculatedSubtotal);
+      // Audit 3: Shipping Fee được tính toán tập trung ở backend (đọc từ DB/Admin config)
+      const liveShippingConfig = await getShippingConfig();
+      const shippingFee = calculateShippingFeeWithConfig(
+        calculatedSubtotal,
+        validatedData.province,
+        liveShippingConfig
+      );
       const finalTotal = calculatedSubtotal + shippingFee;
 
       // 4. Thực thi transaction nguyên tử trong Prisma

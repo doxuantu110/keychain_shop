@@ -11,6 +11,12 @@ import { orderService, paymentService } from "@/services/apiService";
 import { FaTruck, FaShieldHalved, FaWandMagicSparkles, FaSpinner, FaArrowLeft, FaCheck, FaQrcode } from "react-icons/fa6";
 import Link from "next/link";
 import { sanitize } from "@/lib/sanitize";
+import apiClient from "@/lib/api";
+import {
+  calculateShippingFee,
+  SHIPPING_CONFIG,
+  ShippingConfig,
+} from "@/lib/shippingConfig";
 
 export default function CheckoutPage() {
   const { data: session, status: sessionStatus } = useSession();
@@ -32,6 +38,19 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<"COD" | "SEPAY">("COD");
+  const [shippingConfig, setShippingConfig] = useState<ShippingConfig>(SHIPPING_CONFIG);
+
+  useEffect(() => {
+    apiClient
+      .get("/api/shipping-config", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.standardFee === "number") {
+          setShippingConfig(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Authentication route guard: Visitors must be logged in to access checkout
   useEffect(() => {
@@ -90,8 +109,8 @@ export default function CheckoutPage() {
     }
   }, [session]);
 
-  // Tính phí ship theo chính sách backend (Miễn phí từ 300.000 VND)
-  const shippingFee = total >= 300000 || total === 0 ? 0 : 30000;
+  // Tính phí ship theo cấu hình trực tiếp từ Admin / Backend
+  const shippingFee = calculateShippingFee(total, form.province, shippingConfig);
   const finalTotal = total + shippingFee;
 
   const validate = (): boolean => {
@@ -449,7 +468,7 @@ export default function CheckoutPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-gray-900">Chuyển khoản VietQR (Cổng SePay Sandbox)</span>
+                        <span className="font-bold text-sm text-gray-900">Chuyển khoản ngân hàng qua mã QR (VietQR)</span>
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-700">
                           Tự động 24/7
                         </span>
@@ -480,7 +499,9 @@ export default function CheckoutPage() {
                       <Image
                         src={
                           item.image
-                            ? item.image.startsWith("/")
+                            ? item.image.startsWith("/") ||
+                              item.image.startsWith("http://") ||
+                              item.image.startsWith("https://")
                               ? item.image
                               : `/${item.image}`
                             : "/images/products/keychain-the-bai-front-back.jpg"
