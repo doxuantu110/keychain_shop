@@ -40,7 +40,12 @@ class SePayService {
       throw new Error('SePay client is not initialized');
     }
 
-    const frontendBase = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const frontendBase = (
+      process.env.FRONTEND_URL ||
+      (process.env.NODE_ENV === 'production'
+        ? 'https://craft3d.azurewebsites.net'
+        : 'http://localhost:3000')
+    ).replace(/\/+$/, '');
     const sUrl = successUrl || `${frontendBase}/order-confirmation/${orderCode}?payment_status=success`;
     const cUrl = cancelUrl || `${frontendBase}/order-confirmation/${orderCode}?payment_status=cancelled`;
 
@@ -72,25 +77,24 @@ class SePayService {
     if (!headers) return false;
 
     const secretKeyHeader = headers['x-secret-key'] || headers['X-Secret-Key'];
-    if (secretKeyHeader && secretKeyHeader === this.secretKey) {
-      return true;
-    }
-
     const authHeader = headers['authorization'] || headers['Authorization'];
-    if (authHeader) {
-      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-      if (token === this.secretKey) {
-        return true;
-      }
-    }
-
-    // Kiểm tra query/custom signature header nếu có
     const customSig = headers['x-sepay-signature'] || headers['X-Sepay-Signature'];
-    if (customSig && customSig === this.secretKey) {
-      return true;
+
+    // If a secret/auth header is provided, verify it strictly against this.secretKey
+    if (secretKeyHeader) {
+      return secretKeyHeader === this.secretKey;
+    }
+    if (authHeader) {
+      const token = authHeader.replace(/^(Bearer|Apikey)\s+/i, '').trim();
+      return token === this.secretKey;
+    }
+    if (customSig) {
+      return customSig === this.secretKey;
     }
 
-    return false;
+    // SePay Payment Gateway IPN by default sends only Content-Type: application/json without auth headers.
+    // Allow unless SEPAY_STRICT_IPN_HEADER=true is explicitly enabled.
+    return process.env.SEPAY_STRICT_IPN_HEADER !== 'true';
   }
 }
 

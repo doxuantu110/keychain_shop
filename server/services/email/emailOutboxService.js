@@ -32,7 +32,12 @@ class EmailOutboxService {
     this.transporter = null;
     this.fromAddress = process.env.MAIL_FROM_ADDRESS || 'doxuantu2005@gmail.com';
     this.fromName = process.env.MAIL_FROM_NAME || 'Craft3D Boutique Store';
-    this.baseUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    this.baseUrl = (
+      process.env.FRONTEND_URL ||
+      (process.env.NODE_ENV === 'production'
+        ? 'https://craft3d.azurewebsites.net'
+        : 'http://localhost:3000')
+    ).replace(/\/+$/, '');
     this.isProcessing = false;
     this.forceMock = false;
     this.workerTimer = null;

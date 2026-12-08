@@ -127,7 +127,12 @@ async function handleSepayIpn(req, res) {
     const invoiceNumber = orderData.order_invoice_number || payload.order_invoice_number || payload.orderCode;
     const notificationType = payload.notification_type || payload.type;
     const orderStatus = orderData.order_status || payload.order_status || payload.status;
-    const rawAmount = orderData.order_amount || transactionData.amount || payload.amount || payload.order_amount;
+    const rawAmount =
+      orderData.order_amount ||
+      transactionData.transaction_amount ||
+      transactionData.amount ||
+      payload.amount ||
+      payload.order_amount;
     const paidAmount = Math.round(parseFloat(rawAmount));
     const txnId = String(transactionData.id || orderData.id || payload.id || `TXN-${Date.now()}`);
 
@@ -151,8 +156,11 @@ async function handleSepayIpn(req, res) {
     }
 
     // 4. Kiểm tra loại thông báo và trạng thái thanh toán từ SePay
-    // Chấp nhận ORDER_PAID hoặc order_status CAPTURED
-    const isPaidEvent = notificationType === 'ORDER_PAID' || orderStatus === 'CAPTURED';
+    // Chấp nhận ORDER_PAID, order_status CAPTURED, hoặc transaction_status APPROVED
+    const isPaidEvent =
+      notificationType === 'ORDER_PAID' ||
+      orderStatus === 'CAPTURED' ||
+      transactionData.transaction_status === 'APPROVED';
     if (!isPaidEvent) {
       console.log(`[SePay IPN] Ignored event type: ${notificationType}, status: ${orderStatus}`);
       return res.status(200).json({ success: true, message: `Notification ${notificationType} acknowledged` });

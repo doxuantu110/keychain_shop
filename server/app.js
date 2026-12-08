@@ -81,6 +81,8 @@ app.use(errorLogger);
 const allowedOrigins = [
   'http://localhost:3000',
   'http://localhost:3001',
+  'https://craft3d.azurewebsites.net',
+  'https://craft3d-web-23520973-evfhdga2cydbdrd8.eastasia-01.azurewebsites.net',
   process.env.NEXTAUTH_URL,
   process.env.FRONTEND_URL,
 ].filter(Boolean); // Remove undefined values
